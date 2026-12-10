@@ -7,7 +7,8 @@
 
 - 서비스 이름: **각할모** (= 각자 할 일 모임)
 - 슬로건: *결과보다 과정을 남기는 중 — 현재진행력*
-- v0.1: 서버 없는 프론트 단독 데모 (기록은 기기 localStorage)
+- v0.2: **Supabase Realtime(Presence)** 로 같은 방 코드의 사람들이 실시간으로 서로의 상태를 봄 (기록은 여전히 기기 localStorage)
+- 라이브: <https://jaehyeon-maker.github.io/Gakhalmo/> · 방 링크는 `?room=XXXXX` 로 공유
 
 ---
 
@@ -23,8 +24,10 @@
 - 방 링크 복사 버튼 (친구에게 링크만 보내면 끝)
 - 내 몰입 타이머: 시작 / 일시정지 / 이어서 / +5분 / 완료
 - 내 책상 카드: 아바타 · 할 일 · 상태(준비됨 / 몰입 중 / 잠깐 멈춤 / 완료)
-- 함께 몰입 중인 메이트 카드 그리드 (v0.1은 데모 메이트 3명)
-- 접속 인원 표시
+- 함께 몰입 중인 메이트 카드 그리드
+  - 실제 접속자는 **`실시간` 배지**와 함께 맨 앞에 표시
+  - 아무도 없을 때는 `데모` 배지의 예시 메이트 3명 (숨기기/보기 토글)
+- 상단 방 상태 바: `🟢 실시간 연결됨 · N명 몰입 중` / 연결 중 / 데모
 
 **3. 완료와 현재진행력 기록**
 - 타이머가 끝나면 **오늘의 몰입 인증 카드** 표시 (공유 문구 복사)
@@ -47,15 +50,21 @@ python3 -m http.server 8080
 # → http://localhost:8080
 ```
 
-## 배포 (Vercel, 무료)
+## 실시간 동기화 (Supabase Presence)
 
-1. [vercel.com](https://vercel.com) 에서 GitHub 계정으로 로그인
-2. **Add New → Project → Import** 에서 이 저장소(`gakhalmo`) 선택
-3. Framework Preset: **Other**, Build Command 없음, Output Directory: **`.`(루트)**
-4. Deploy → `https://gakhalmo.vercel.app` 같은 주소가 바로 나옵니다.
-5. 이후 `main` 브랜치에 푸시할 때마다 자동 재배포됩니다.
+테이블 없이 채널 하나(`gakhalmo:room:CODE`)의 Presence 로만 동작합니다.
+방에 들어오면 `track({ id, name, goal, avatar, status, startedAt, targetSec, elapsedSec })`
+으로 내 상태를 올리고, 시작·일시정지·+5분·완료마다 다시 올립니다. 남은 시간은
+`startedAt` 으로 각자 계산해서 표시합니다. 공개 키는 `supabase-config.js` 의
+`url` / `anonKey` 에 들어 있고, 그 키만으로는 다른 데이터에 접근할 수 없습니다.
 
-> 루트의 `index.html`을 그대로 서빙하므로 별도 빌드 설정이 필요 없습니다.
+## 배포 (GitHub Pages)
+
+1. `main` 브랜치에 푸시하면 GitHub Actions(`pages-build-deployment`)가 자동 배포합니다.
+2. 주소: <https://jaehyeon-maker.github.io/Gakhalmo/>
+3. `gh run list -R jaehyeon-maker/Gakhalmo --limit 1` 로 배포 상태 확인
+
+> 정적 파일이라 별도 빌드 설정이 필요 없습니다. (Vercel에 올려도 그대로 동작합니다)
 
 ---
 
@@ -65,8 +74,8 @@ python3 -m http.server 8080
 gakhalmo/
 ├── index.html              # 3개 화면(세팅 · 몰입방 · 기록) + 인증 카드 시트
 ├── styles.css              # 디자인 토큰, 다크/라이트, 모바일 레이아웃
-├── app.js                  # 타이머, 방 코드, localStorage 기록, 데모 메이트
-├── supabase-config.js      # 실시간 연동 스켈레톤 (지금은 미연결)
+├── app.js                  # 타이머, 방 코드, localStorage 기록, Presence 실시간 방
+├── supabase-config.js      # Supabase URL·공개 키, 클라이언트 팩토리
 ├── manifest.json           # PWA 매니페스트
 ├── sw.js                   # 오프라인 캐시
 ├── supabase/schema.sql     # v0.2 Realtime용 테이블·정책
@@ -76,10 +85,8 @@ gakhalmo/
     └── icons/              # PWA 아이콘 192/512/maskable/apple-touch/favicon
 ```
 
-## 다음 단계 (v0.2)
+## 다음 단계 (v0.3)
 
-- **Supabase Realtime** 연동: 같은 방 코드의 사람들이 실제로 서로의 상태를 봄
-  (`supabase/schema.sql` + `supabase-config.js`의 `url` / `anonKey`)
 - 방에 들어온 사람 수·함께한 시간을 방 단위로 집계
 - 주간 현재진행력 리포트
 - 기록 내보내기(이미지 카드 저장)

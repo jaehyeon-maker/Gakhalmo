@@ -1,5 +1,5 @@
 /* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.2 · Supabase Realtime) */
-const CACHE = 'gakhalmo-v0.2.0';
+const CACHE = 'gakhalmo-v0.2.1';
 const SHELL = [
   './',
   'index.html',
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((cache) => cache.put('index.html', copy));
@@ -51,7 +51,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(req).then((cached) => {
-      const network = fetch(req)
+      const network = fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
