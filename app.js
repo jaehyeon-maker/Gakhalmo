@@ -1,7 +1,8 @@
 /* ==========================================================================
-   각할모 · 무언의 몰입방 v0.1
+   각할모 · 무언의 몰입방 v0.3
    순수 바닐라 JS. 서버 없이 localStorage로만 동작하고,
    실시간 방 기능은 supabase-config.js 스켈레톤으로 분리해 두었다.
+   v0.3: 자체 합성 몰입 사운드 · 감성 테마 4종 · 오늘의 공용 로비 · SEO
    ========================================================================== */
 (() => {
   'use strict';
@@ -18,11 +19,26 @@
   const AVATAR_SRC = (file, small = true) =>
     `assets/avatars/${small ? 'sm/' : ''}${file}${small ? '.webp' : '.png'}`;
 
+  // 오늘의 공용 로비: 누구나 같은 코드로 모이는 고정 방
+  const LOBBY = 'LOBBY';
+
+  // 감성 테마 4종 — data-theme 값과 styles.css의 팔레트가 1:1로 대응한다
+  const THEMES = {
+    cozy:     { name: '코지 페이퍼', emoji: '☀️', color: '#F7F1E6', scheme: 'light' },
+    midnight: { name: '미드나잇',    emoji: '🌙', color: '#080C14', scheme: 'dark' },
+    forest:   { name: '새벽 숲',    emoji: '🌲', color: '#06110D', scheme: 'dark' },
+    fire:     { name: '모닥불',      emoji: '🔥', color: '#150E0A', scheme: 'dark' }
+  };
+  const THEME_LEGACY = { dark: 'midnight', light: 'cozy', auto: 'auto' };
+
+  const SOUND_LABEL = { off: '꺼짐', rain: '🌧️ 빗소리', fire: '🔥 모닥불', cafe: '☕ 카페' };
+
   const KEYS = {
     profile: 'gakhalmo.profile',
     sessions: 'gakhalmo.sessions',
     timer: 'gakhalmo.timer',
-    theme: 'gakhalmo.theme'
+    theme: 'gakhalmo.theme',
+    sound: 'gakhalmo.sound'
   };
   const RING_C = 2 * Math.PI * 98;
 
@@ -66,6 +82,7 @@
     target: 25,
     avatar: AVATARS[0].id,
     view: 'setup',
+    mode: 'lobby',      // 'lobby' | 'private'
     lastTickSecond: null,
     lastMateTick: 0
   };
@@ -98,10 +115,16 @@
     el.targetHint = $('#target-hint');
     el.avatarGrid = $('#avatar-grid');
     el.genRoom = $('#gen-room');
+    el.roomMode = $('#room-mode');
+    el.roomPrivate = $('#room-private');
+    el.roomHint = $('#room-hint');
+
+    el.moodBar = $('#mood-bar');
 
     el.roomCode = $('#room-code');
+    el.roomKicker = $('#room-kicker');
+    el.roomSub = $('#room-sub');
     el.btnCopy = $('#btn-copy');
-    el.btnTheme = $('#btn-theme');
     el.btnLeave = $('#btn-leave');
     el.presence = $('#presence');
     el.presenceStack = $('#presence-stack');
@@ -123,6 +146,12 @@
     el.mateGrid = $('#mate-grid');
     el.mateCount = $('#mate-count');
     el.demoNote = $('#demo-note');
+
+    el.sound = $('#sound');
+    el.soundChips = $('#sound-chips');
+    el.soundNow = $('#sound-now');
+    el.soundVol = $('#sound-vol');
+    el.soundVolVal = $('#sound-vol-val');
 
     el.statsToday = $('#stat-today');
     el.statsStreak = $('#stat-streak');
@@ -214,29 +243,364 @@
     }
   }
 
-  /* ---------------- 테마 ---------------- */
-  function applyTheme(pref) {
-    const root = document.documentElement;
-    if (pref === 'dark' || pref === 'light') root.setAttribute('data-theme', pref);
-    else root.removeAttribute('data-theme');
-    const meta = document.querySelector('meta[name="theme-color"]:not([media])');
-    if (meta) {
-      const dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      meta.setAttribute('content', dark ? '#0D1114' : '#F7F5F0');
-    }
-  }
-  function initTheme() {
-    applyTheme(store.get(KEYS.theme, 'auto'));
-    el.btnTheme.addEventListener('click', () => {
-      const cur = store.get(KEYS.theme, 'auto');
-      const resolved = cur === 'auto'
-        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-        : cur;
-      const next = resolved === 'dark' ? 'light' : 'dark';
-      store.set(KEYS.theme, next);
-      applyTheme(next);
-      toast(next === 'dark' ? '다크 모드' : '라이트 모드');
+  /* ---------------- 테마 (감성 무드 4종) ---------------- */
+  function applyTheme(key) {
+    const k = THEMES[key] ? key : 'midnight';
+    document.documentElement.setAttribute('data-theme', k);
+    document.documentElement.style.colorScheme = THEMES[k].scheme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', THEMES[k].color);
+    $$('.mood').forEach((b) => {
+      const on = b.dataset.mood === k;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+  }
+
+  function setTheme(key) {
+    if (!THEMES[key]) return;
+    store.set(KEYS.theme, key);
+    applyTheme(key);
+    toast(`${THEMES[key].emoji} ${THEMES[key].name}`);
+  }
+
+  function initTheme() {
+    let saved = store.get(KEYS.theme, null);
+    if (THEME_LEGACY[saved]) saved = THEME_LEGACY[saved];
+    if (saved === 'auto' || !THEMES[saved]) {
+      saved = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+        ? 'cozy'
+        : 'midnight';
+    }
+    applyTheme(saved);
+    el.moodBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mood');
+      if (btn && btn.dataset.mood) setTheme(btn.dataset.mood);
+    });
+  }
+
+  /* ---------------- 몰입 사운드 (Web Audio 자체 합성) ----------------
+     외부 음원 없이 노이즈를 필터링해 빗소리·모닥불·카페 앰비언스를 만들고,
+     완료 시에는 배음이 풍부한 차임벨을 울린다.
+     iOS Safari 는 사용자 제스처 안에서만 AudioContext 를 깨울 수 있으므로
+     버튼 클릭마다 unlock() 을 불러 둔다 (안 켜 두면 자동 완료음이 묵음이 된다).
+     ------------------------------------------------------------------ */
+  const Sound = (() => {
+    const FADE_IN = 0.9;
+    const FADE_OUT = 0.55;
+
+    let ctx = null;
+    let master = null;
+    let bus = null;
+    let live = [];      // 재생 중인 소스 노드
+    let timers = [];    // 크래클·잔소리 예약
+    let shortBuf = null;
+    let vol = 0.45;
+    let kind = 'off';
+
+    const gainOf = (v) => Math.pow(clamp(v, 0, 1), 1.4) * 0.6;
+
+    function ensure() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) {
+        try { ctx = new AC(); } catch (e) { return null; }
+        master = ctx.createGain();
+        master.gain.value = gainOf(vol);
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') {
+        try { ctx.resume(); } catch (e) { /* 다음 제스처에서 다시 시도 */ }
+      }
+      return ctx;
+    }
+
+    /* 노이즈 버퍼 (white / pink / brown). 양끝을 살짝 깎아 루프 이음매를 감춘다. */
+    function noise(sec, tint, fadeSec) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * sec));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < len; i += 1) {
+        const w = Math.random() * 2 - 1;
+        let v;
+        if (tint === 'brown') {
+          last = (last + 0.02 * w) / 1.02;
+          v = last * 3.2;
+        } else if (tint === 'pink') {
+          b0 = 0.99886 * b0 + w * 0.0555179;
+          b1 = 0.99332 * b1 + w * 0.0750759;
+          b2 = 0.96900 * b2 + w * 0.1538520;
+          b3 = 0.86650 * b3 + w * 0.3104856;
+          b4 = 0.55000 * b4 + w * 0.5329522;
+          b5 = -0.7616 * b5 - w * 0.0168980;
+          v = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+          b6 = w * 0.115926;
+        } else {
+          v = w * 0.55;
+        }
+        d[i] = v > 1 ? 1 : (v < -1 ? -1 : v);
+      }
+      const fade = Math.floor(ctx.sampleRate * (fadeSec === undefined ? 0.03 : fadeSec));
+      for (let i = 0; i < fade && i < len; i += 1) {
+        const k = i / fade;
+        d[i] *= k;
+        d[len - 1 - i] *= k;
+      }
+      return buf;
+    }
+
+    function short() {
+      if (!shortBuf) shortBuf = noise(0.25, 'white', 0);
+      return shortBuf;
+    }
+
+    function loop(buffer, dest, offset) {
+      const s = ctx.createBufferSource();
+      s.buffer = buffer;
+      s.loop = true;
+      s.connect(dest);
+      s.start(0, offset || 0);
+      live.push(s);
+      return s;
+    }
+
+    /* 🌧️ 빗소리: 고역을 정돈한 핑크노이즈 + 먼 빗소리 바닥 + 아주 느린 바람 결 */
+    function buildRain(dest) {
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 480; hp.Q.value = 0.6;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 7200; lp.Q.value = 0.4;
+      const g = ctx.createGain(); g.gain.value = 0.4;
+      hp.connect(lp); lp.connect(g); g.connect(dest);
+      loop(noise(7, 'pink'), hp, Math.random() * 5);
+
+      const lp2 = ctx.createBiquadFilter();
+      lp2.type = 'lowpass'; lp2.frequency.value = 320;
+      const g2 = ctx.createGain(); g2.gain.value = 0.26;
+      lp2.connect(g2); g2.connect(dest);
+      loop(noise(8, 'brown'), lp2, Math.random() * 6);
+
+      const wind = ctx.createOscillator();
+      wind.frequency.value = 0.05;
+      const windGain = ctx.createGain(); windGain.gain.value = 0.1;
+      wind.connect(windGain); windGain.connect(g.gain);
+      wind.start();
+      live.push(wind);
+    }
+
+    /* 🔥 모닥불: 낮게 깔리는 장작 소리 + 불규칙한 타닥타닥 */
+    function buildFire(dest) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 760; lp.Q.value = 0.7;
+      const g = ctx.createGain(); g.gain.value = 0.46;
+      lp.connect(g); g.connect(dest);
+      loop(noise(8, 'brown'), lp, Math.random() * 6);
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 380; bp.Q.value = 0.8;
+      const g2 = ctx.createGain(); g2.gain.value = 0.11;
+      bp.connect(g2); g2.connect(dest);
+      loop(noise(6, 'pink'), bp, Math.random() * 4);
+
+      const pop = () => {
+        if (!ctx || kind !== 'fire') return;
+        const t = ctx.currentTime + Math.random() * 0.1;
+        const dur = 0.012 + Math.random() * 0.045;
+        const bp2 = ctx.createBiquadFilter();
+        bp2.type = 'bandpass';
+        bp2.frequency.value = 1100 + Math.random() * 2400;
+        bp2.Q.value = 1.4;
+        const cg = ctx.createGain();
+        cg.gain.setValueAtTime(0.0001, t);
+        cg.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.2, t + 0.004);
+        cg.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.03);
+        bp2.connect(cg); cg.connect(dest);
+        const s = ctx.createBufferSource();
+        s.buffer = short();
+        s.connect(bp2);
+        s.start(t, Math.random() * 0.12, dur + 0.02);
+        timers.push(setTimeout(pop, 30 + Math.random() * 260));
+      };
+      timers.push(setTimeout(pop, 250));
+    }
+
+    /* ☕ 카페: 낮은 방 웅웅거림 + 느리게 흔들리는 말소리 + 가끔 잔 부딪히는 소리 */
+    function buildCafe(dest) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 0.5;
+      const g = ctx.createGain(); g.gain.value = 0.4;
+      lp.connect(g); g.connect(dest);
+      loop(noise(9, 'brown'), lp, Math.random() * 7);
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 640; bp.Q.value = 0.9;
+      const g2 = ctx.createGain(); g2.gain.value = 0.11;
+      bp.connect(g2); g2.connect(dest);
+      loop(noise(8, 'pink'), bp, Math.random() * 6);
+
+      const sway = ctx.createOscillator();
+      sway.frequency.value = 0.07;
+      const swayGain = ctx.createGain(); swayGain.gain.value = 0.05;
+      sway.connect(swayGain); swayGain.connect(g2.gain);
+      sway.start();
+      live.push(sway);
+
+      const clink = () => {
+        if (!ctx || kind !== 'cafe') return;
+        const t = ctx.currentTime + 0.05;
+        const f = 1700 + Math.random() * 1500;
+        const g3 = ctx.createGain();
+        g3.gain.setValueAtTime(0.0001, t);
+        g3.gain.exponentialRampToValueAtTime(0.018 + Math.random() * 0.016, t + 0.006);
+        g3.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        g3.connect(dest);
+        [1, 2.71].forEach((r) => {
+          const o = ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.value = f * r;
+          o.connect(g3);
+          o.start(t);
+          o.stop(t + 0.6);
+        });
+        timers.push(setTimeout(clink, 5000 + Math.random() * 8000));
+      };
+      timers.push(setTimeout(clink, 4000));
+    }
+
+    function fadeStop(immediate) {
+      timers.forEach(clearTimeout);
+      timers = [];
+      const closing = bus;
+      const nodes = live;
+      bus = null;
+      live = [];
+      const kill = () => {
+        nodes.forEach((n) => {
+          try { n.stop(); } catch (e) {}
+          try { n.disconnect(); } catch (e) {}
+        });
+        if (closing) { try { closing.disconnect(); } catch (e) {} }
+      };
+      if (!ctx || !closing || immediate) { kill(); return; }
+      const t = ctx.currentTime;
+      try {
+        closing.gain.cancelScheduledValues(t);
+        closing.gain.setValueAtTime(closing.gain.value, t);
+        closing.gain.linearRampToValueAtTime(0, t + FADE_OUT);
+      } catch (e) {}
+      setTimeout(kill, FADE_OUT * 1000 + 150);
+    }
+
+    function play(k) {
+      const c = ensure();
+      if (!c) { toast('이 브라우저에서는 사운드를 켤 수 없어요'); return false; }
+      fadeStop(false);
+      kind = (k === 'rain' || k === 'fire' || k === 'cafe') ? k : 'off';
+      if (kind === 'off') return true;
+      bus = c.createGain();
+      bus.gain.setValueAtTime(0.0001, c.currentTime);
+      bus.connect(master);
+      if (kind === 'rain') buildRain(bus);
+      else if (kind === 'fire') buildFire(bus);
+      else buildCafe(bus);
+      bus.gain.linearRampToValueAtTime(1, c.currentTime + FADE_IN);
+      return true;
+    }
+
+    /* 완료음: 맑은 차임벨(배음 5개) 두 번, 낮은 싱잉볼 배음을 아래에 깔아 준다. */
+    function chime() {
+      const c = ensure();
+      if (!c || !master) return;
+      const t0 = c.currentTime + 0.06;
+      const strike = (at, amp) => {
+        const base = 523.25;
+        [[1, 0.5], [2.0, 0.26], [2.76, 0.15], [4.07, 0.08], [5.43, 0.05]].forEach(([r, a]) => {
+          const o = c.createOscillator();
+          o.type = 'sine';
+          o.frequency.value = base * r;
+          const g = c.createGain();
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(amp * a, at + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 1.4 + 2.4 / r);
+          o.connect(g); g.connect(master);
+          o.start(at);
+          o.stop(at + 4.4);
+        });
+        const o2 = c.createOscillator();
+        o2.type = 'sine';
+        o2.frequency.value = base * 0.499;
+        const g2 = c.createGain();
+        g2.gain.setValueAtTime(0.0001, at);
+        g2.gain.exponentialRampToValueAtTime(amp * 0.16, at + 0.3);
+        g2.gain.exponentialRampToValueAtTime(0.0001, at + 5.2);
+        o2.connect(g2); g2.connect(master);
+        o2.start(at);
+        o2.stop(at + 5.4);
+      };
+      strike(t0, 0.9);
+      strike(t0 + 1.4, 0.62);
+    }
+
+    /* iOS: 제스처 안에서 무음 버퍼를 한 번 흘려보내 오디오 잠금을 풀어 둔다 */
+    function unlock() {
+      if (!ensure()) return;
+      try {
+        const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const s = ctx.createBufferSource();
+        s.buffer = b;
+        s.connect(ctx.destination);
+        s.start(0);
+      } catch (e) {}
+    }
+
+    function stop() {
+      kind = 'off';
+      fadeStop(false);
+    }
+
+    function setVolume(v) {
+      vol = clamp(Number(v) || 0, 0, 1);
+      if (ctx && master) {
+        const t = ctx.currentTime;
+        master.gain.cancelScheduledValues(t);
+        master.gain.setTargetAtTime(gainOf(vol), t, 0.05);
+      }
+      return vol;
+    }
+
+    return {
+      play,
+      stop,
+      chime,
+      unlock,
+      setVolume,
+      getVolume: () => vol,
+      getKind: () => kind
+    };
+  })();
+
+  /* ---------------- 사운드 UI ---------------- */
+  function renderSound() {
+    const k = Sound.getKind();
+    const pct = Math.round(Sound.getVolume() * 100);
+    $$('.snd', el.soundChips).forEach((b) => {
+      const on = b.dataset.sound === k;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    el.soundNow.textContent = k === 'off' ? '꺼짐' : `${SOUND_LABEL[k]} 재생 중`;
+    el.sound.dataset.on = k === 'off' ? 'off' : 'on';
+    el.soundVolVal.textContent = String(pct);
+    if (document.activeElement !== el.soundVol) el.soundVol.value = String(pct);
+  }
+
+  function initSound() {
+    const saved = store.get(KEYS.sound, null);
+    const v = typeof saved === 'number' ? clamp(saved, 0, 1) : 0.45;
+    Sound.setVolume(v);
+    el.soundVol.value = String(Math.round(v * 100));
+    renderSound();
   }
 
   /* ---------------- 1. 세팅 화면 ---------------- */
@@ -275,6 +639,22 @@
         : '시간 제한 없이, 끝낼 때 완료를 누르세요.';
   }
 
+  /* 방 모드: 오늘의 공용 로비(기본) / 친구랑 비밀방 */
+  function setRoomMode(mode, opts = {}) {
+    state.mode = mode === 'private' ? 'private' : 'lobby';
+    const lobby = state.mode === 'lobby';
+    $$('.mode-btn', el.roomMode).forEach((b) => {
+      const on = b.dataset.mode === state.mode;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    el.roomPrivate.hidden = lobby;
+    el.roomHint.innerHTML = lobby
+      ? '지금 링크를 연 사람들이 <b>모두 이 방</b>에 모여요. 코드는 <b>LOBBY</b>.'
+      : '비워 두면 새 방이 만들어져요. 친구에겐 <b>링크만</b> 보내면 끝.';
+    if (opts.code) el.room.value = opts.code;
+  }
+
   function showSetup(prefill = {}) {
     state.view = 'setup';
     el.viewSetup.hidden = false;
@@ -286,6 +666,7 @@
     if (prefill.nick) el.nick.value = prefill.nick;
     if (prefill.task) el.task.value = prefill.task;
     if (prefill.room) el.room.value = prefill.room;
+    setRoomMode(prefill.mode || state.mode);
     setTarget(prefill.target ?? state.target);
     if (prefill.avatar) {
       state.avatar = prefill.avatar;
@@ -302,14 +683,16 @@
     if (!nick) { el.nick.focus(); toast('닉네임을 적어 주세요'); return; }
     if (!task) { el.task.focus(); toast('오늘 할 일을 한 줄 적어 주세요'); return; }
 
-    const code = (el.room.value.trim().toUpperCase() || roomCode()).replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    const code = state.mode === 'lobby'
+      ? LOBBY
+      : ((el.room.value.trim().toUpperCase()).replace(/[^A-Z0-9]/g, '').slice(0, 8) || roomCode());
 
     state.profile = {
       nick,
       task,
       avatar: state.avatar,
       target: state.target,
-      room: code || roomCode()
+      room: code
     };
     store.set(KEYS.profile, state.profile);
 
@@ -317,6 +700,7 @@
     state.timer = null;
     store.remove(KEYS.timer);
 
+    if (code === LOBBY) toast('오늘의 공용 로비에 들어왔어요');
     enterRoom({ fresh: true });
   }
 
@@ -342,7 +726,12 @@
     el.app.classList.add('has-tabs');
     syncUrl(p.room);
 
-    el.roomCode.textContent = p.room;
+    el.roomCode.textContent = p.room === LOBBY ? '공용 로비' : p.room;
+    el.roomKicker.textContent = p.room === LOBBY ? '오늘의 공용 로비' : '무언의 몰입방';
+    el.roomSub.hidden = p.room !== LOBBY;
+    el.roomSub.textContent = p.room === LOBBY ? 'LOBBY · 같은 시간에 모인 모두와' : '';
+    el.btnCopy.title = p.room === LOBBY ? '로비 링크 복사' : '방 링크 복사';
+    el.btnCopy.setAttribute('aria-label', el.btnCopy.title);
     el.meNick.textContent = p.nick;
     el.meTask.textContent = p.task;
     el.meAvatar.src = AVATAR_SRC(avatarById(p.avatar).file);
@@ -607,6 +996,7 @@
   function toggleTimer() {
     const t = state.timer;
     if (!t) return;
+    Sound.unlock();   // iOS: 완료 차임벨을 위해 미리 오디오 잠금을 풀어 둔다
     if (t.status === 'running') {
       t.elapsed = timerElapsed(t);
       t.startedAt = 0;
@@ -673,6 +1063,8 @@
     renderStats();
     renderHistory();
     pushPresence();
+    Sound.unlock();
+    Sound.chime();
     buzz([40, 60, 40]);
     showCert(session);
   }
@@ -947,7 +1339,10 @@
 
   async function copyRoomLink() {
     const ok = await copyText(roomLink(state.profile.room));
-    toast(ok ? '방 링크를 복사했어요. 친구에게 붙여넣기!' : '복사가 막혔어요. 주소창의 링크를 보내 주세요');
+    if (!ok) { toast('복사가 막혔어요. 주소창의 링크를 보내 주세요'); return; }
+    toast(state.profile.room === LOBBY
+      ? '로비 링크를 복사했어요. 그냥 눌러서 들어오면 같은 방이에요!'
+      : '방 링크를 복사했어요. 친구에게 붙여넣기!');
   }
 
   /* ---------------- 이벤트 ---------------- */
@@ -961,22 +1356,57 @@
       el.room.value = roomCode();
       toast('새 방 코드를 만들었어요');
     });
+    el.roomMode.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-btn');
+      if (btn && btn.dataset.mode) setRoomMode(btn.dataset.mode);
+    });
 
     el.btnCopy.addEventListener('click', copyRoomLink);
     el.btnLeave.addEventListener('click', () => {
       if (!window.confirm('방에서 나갈까요? 오늘 기록은 그대로 남아요.')) return;
       const p = state.profile;
       disconnectRealtime(false);
+      Sound.stop();
+      renderSound();
       store.remove(KEYS.timer);
       state.timer = null;
       state.demoMates = [];
       syncUrl(null);
-      showSetup({ nick: p.nick, task: p.task, target: p.target, avatar: p.avatar });
+      showSetup({
+        nick: p.nick,
+        task: p.task,
+        target: p.target,
+        avatar: p.avatar,
+        mode: p.room === LOBBY ? 'lobby' : 'private',
+        room: p.room === LOBBY ? '' : p.room
+      });
     });
 
     el.btnStart.addEventListener('click', toggleTimer);
     el.btnAdd.addEventListener('click', addFive);
     el.btnDone.addEventListener('click', () => finishSession());
+
+    // 몰입 사운드
+    el.soundChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('.snd');
+      if (!btn || !btn.dataset.sound) return;
+      const k = btn.dataset.sound;
+      Sound.unlock();
+      if (k === 'off' || k === Sound.getKind()) {
+        Sound.stop();
+        toast('사운드를 껐어요');
+      } else if (Sound.play(k)) {
+        toast(`${SOUND_LABEL[k]} 켜짐 · 볼륨 ${Math.round(Sound.getVolume() * 100)}`);
+      }
+      renderSound();
+    });
+    el.soundVol.addEventListener('input', () => {
+      Sound.unlock();
+      const v = Number(el.soundVol.value) / 100;
+      Sound.setVolume(v);
+      store.set(KEYS.sound, Sound.getVolume());
+      el.soundVolVal.textContent = String(Math.round(v * 100));
+    });
 
     el.tabRoom.addEventListener('click', showRoom);
     el.tabRecords.addEventListener('click', showRecords);
@@ -1034,6 +1464,7 @@
       store.set(KEYS.timer, state.timer);
     }
     initTheme();
+    initSound();
 
     const params = new URLSearchParams(window.location.search);
     const urlRoom = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -1052,12 +1483,17 @@
       setTarget(state.target);
       el.nick.value = state.profile.nick;
       el.task.value = state.profile.task;
-      el.room.value = state.profile.room;
+      setRoomMode(state.profile.room === LOBBY ? 'lobby' : 'private', {
+        code: state.profile.room === LOBBY ? '' : state.profile.room
+      });
       enterRoom({ fresh: !state.demoMates.length });
     } else {
       buildAvatarGrid();
       setTarget(25);
-      showSetup({ room: urlRoom });
+      showSetup({
+        room: urlRoom,
+        mode: urlRoom && urlRoom !== LOBBY ? 'private' : 'lobby'
+      });
     }
 
     bindEvents();

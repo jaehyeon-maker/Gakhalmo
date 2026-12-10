@@ -1,5 +1,5 @@
-/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.2 · Supabase Realtime) */
-const CACHE = 'gakhalmo-v0.2.1';
+/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.3 · 사운드·테마·공용 로비) */
+const CACHE = 'gakhalmo-v0.3.0';
 const SHELL = [
   './',
   'index.html',
@@ -17,10 +17,15 @@ const SHELL = [
   'assets/icons/icon-512.png',
   'assets/icons/favicon.png'
 ];
+// 검색엔진용 파일은 오프라인 필수가 아니라서, 실패해도 설치는 계속된다.
+const EXTRA = ['robots.txt', 'sitemap.xml'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(SHELL)
+        .then(() => Promise.all(EXTRA.map((url) => cache.add(url).catch(() => {})))))
+      .then(() => self.skipWaiting())
   );
 });
 

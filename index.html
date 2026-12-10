@@ -1,12 +1,70 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="midnight">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>각할모 · 무언의 몰입방</title>
-<meta name="description" content="말 없이 각자 할 일에 몰입하는 방. 설치 없이 링크 하나로 모이는 무언의 몰입방, 각할모.">
-<meta name="theme-color" content="#0D1114" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#F7F5F0" media="(prefers-color-scheme: light)">
+<title>각할모 · 무언의 몰입방 | 말 없이 함께 집중하는 온라인 공부방</title>
+
+<!-- ---------- SEO ---------- -->
+<meta name="description" content="말 없이 각자 할 일에 몰입하는 무언의 몰입방, 각할모. 설치 없이 링크 하나로 모여 25분 몰입, 빗소리·모닥불 몰입 사운드, 감성 배경 테마 4종, 오늘의 공용 로비까지.">
+<meta name="keywords" content="각할모, 무언의 몰입방, 온라인 공부방, 뽀모도로, 집중 타이머, 스터디 모임, 백색소음, 공부 자극">
+<meta name="robots" content="index, follow">
+<meta name="author" content="각할모">
+<link rel="canonical" href="https://jaehyeon-maker.github.io/Gakhalmo/">
+
+<!-- ---------- Open Graph (카톡·스레드 미리보기) ---------- -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="각할모">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="각할모 · 무언의 몰입방">
+<meta property="og:description" content="말은 빼고, 각자 할 일만. 링크 하나로 모이는 25분 몰입방. 빗소리·모닥불 사운드와 감성 테마로 혼자보다 조용히 오래 집중해요.">
+<meta property="og:url" content="https://jaehyeon-maker.github.io/Gakhalmo/">
+<meta property="og:image" content="https://jaehyeon-maker.github.io/Gakhalmo/assets/icons/icon-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="각할모 앱 아이콘">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="각할모 · 무언의 몰입방">
+<meta name="twitter:description" content="말은 빼고, 각자 할 일만. 링크 하나로 모이는 25분 몰입방.">
+<meta name="twitter:image" content="https://jaehyeon-maker.github.io/Gakhalmo/assets/icons/icon-512.png">
+
+<meta name="theme-color" content="#080C14">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "각할모 · 무언의 몰입방",
+  "alternateName": "Gakhalmo",
+  "url": "https://jaehyeon-maker.github.io/Gakhalmo/",
+  "description": "말 없이 각자 할 일에 몰입하는 무언의 몰입방. 링크 하나로 모여 25분씩 함께 집중하는 웹앱.",
+  "applicationCategory": "ProductivityApplication",
+  "operatingSystem": "Web, iOS, Android",
+  "inLanguage": "ko",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" }
+}
+</script>
+
+<!-- 저장된 분위기를 첫 페인트 전에 적용 (깜빡임 방지) -->
+<script>
+(function () {
+  var COLOR = { cozy: '#F7F1E6', midnight: '#080C14', forest: '#06110D', fire: '#150E0A' };
+  var key = 'midnight';
+  try {
+    var saved = JSON.parse(localStorage.getItem('gakhalmo.theme'));
+    if (saved === 'dark') saved = 'midnight';
+    if (saved === 'light') saved = 'cozy';
+    if (COLOR[saved]) key = saved;
+    else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) key = 'cozy';
+  } catch (e) {
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) key = 'cozy';
+  }
+  document.documentElement.setAttribute('data-theme', key);
+  document.documentElement.style.colorScheme = key === 'cozy' ? 'light' : 'dark';
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', COLOR[key]);
+})();
+</script>
+
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="각할모">
@@ -22,6 +80,22 @@
 </div>
 
 <div class="app" id="app">
+
+  <!-- 분위기 테마 (한 번 누르면 바로 전환) -->
+  <div class="mood-bar" id="mood-bar" role="group" aria-label="배경 분위기">
+    <button type="button" class="mood" data-mood="cozy" aria-pressed="false" title="☀️ 코지 페이퍼">
+      <span class="mood-emoji" aria-hidden="true">☀️</span><span class="mood-name">코지</span>
+    </button>
+    <button type="button" class="mood" data-mood="midnight" aria-pressed="false" title="🌙 미드나잇">
+      <span class="mood-emoji" aria-hidden="true">🌙</span><span class="mood-name">미드나잇</span>
+    </button>
+    <button type="button" class="mood" data-mood="forest" aria-pressed="false" title="🌲 새벽 숲">
+      <span class="mood-emoji" aria-hidden="true">🌲</span><span class="mood-name">새벽 숲</span>
+    </button>
+    <button type="button" class="mood" data-mood="fire" aria-pressed="false" title="🔥 모닥불">
+      <span class="mood-emoji" aria-hidden="true">🔥</span><span class="mood-name">모닥불</span>
+    </button>
+  </div>
 
   <!-- ============ 1. 입장 / 내 자리 세팅 ============ -->
   <main class="view" id="view-setup">
@@ -63,7 +137,26 @@
 
       <section class="card">
         <p class="label">방</p>
-        <div class="room-row">
+        <div class="room-mode" id="room-mode" role="radiogroup" aria-label="방 종류">
+          <button type="button" class="mode-btn is-active" data-mode="lobby" role="radio" aria-checked="true">
+            <span class="mode-emoji" aria-hidden="true">🚪</span>
+            <span class="mode-body">
+              <b>오늘의 공용 로비</b>
+              <small>지금 들어온 모두와 한 방에</small>
+            </span>
+            <span class="mode-pick" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="private" role="radio" aria-checked="false">
+            <span class="mode-emoji" aria-hidden="true">🔒</span>
+            <span class="mode-body">
+              <b>친구랑 비밀방</b>
+              <small>코드·링크로 초대</small>
+            </span>
+            <span class="mode-pick" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div class="room-row" id="room-private" hidden>
           <label class="field grow">
             <span class="field-label">방 코드</span>
             <input id="room-input" name="room" type="text" maxlength="8" placeholder="MINT7"
@@ -71,7 +164,7 @@
           </label>
           <button type="button" class="btn ghost" id="gen-room">새 방</button>
         </div>
-        <p class="hint">비워 두면 새 방이 만들어져요. 친구에겐 <b>링크만</b> 보내면 끝.</p>
+        <p class="hint" id="room-hint">지금 링크를 연 사람들이 <b>모두 이 방</b>에 모여요. 코드는 <b>LOBBY</b>.</p>
       </section>
 
       <button class="btn primary big" type="submit">방에 들어가기</button>
@@ -83,15 +176,13 @@
   <main class="view" id="view-room" hidden>
     <header class="room-head">
       <div class="room-id">
-        <p class="room-kicker">무언의 몰입방</p>
+        <p class="room-kicker" id="room-kicker">무언의 몰입방</p>
         <h2 class="room-name"><span id="room-code">MINT7</span></h2>
+        <p class="room-sub" id="room-sub" hidden></p>
       </div>
       <div class="head-actions">
         <button class="icon-btn" id="btn-copy" type="button" aria-label="방 링크 복사" title="방 링크 복사">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
-        </button>
-        <button class="icon-btn" id="btn-theme" type="button" aria-label="테마 바꾸기" title="테마 바꾸기">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
         </button>
         <button class="icon-btn" id="btn-leave" type="button" aria-label="방 나가기" title="방 나가기">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
@@ -133,6 +224,33 @@
         <button class="btn ghost" id="btn-done" type="button">완료</button>
       </div>
       <p class="desk-foot" id="desk-foot">말하지 않아도 괜찮아요. 타이머만 켜 두세요.</p>
+    </section>
+
+    <!-- 몰입 사운드 -->
+    <section class="sound" id="sound" data-on="off" aria-label="몰입 사운드">
+      <div class="sound-head">
+        <span class="sound-label">🎧 몰입 사운드</span>
+        <span class="sound-now" id="sound-now">꺼짐</span>
+      </div>
+      <div class="sound-chips" id="sound-chips" role="group" aria-label="사운드 선택">
+        <button type="button" class="snd is-active" data-sound="off" aria-pressed="true">
+          <span class="snd-emoji" aria-hidden="true">🔇</span><span class="snd-name">끄기</span>
+        </button>
+        <button type="button" class="snd" data-sound="rain" aria-pressed="false">
+          <span class="snd-emoji" aria-hidden="true">🌧️</span><span class="snd-name">빗소리</span>
+        </button>
+        <button type="button" class="snd" data-sound="fire" aria-pressed="false">
+          <span class="snd-emoji" aria-hidden="true">🔥</span><span class="snd-name">모닥불</span>
+        </button>
+        <button type="button" class="snd" data-sound="cafe" aria-pressed="false">
+          <span class="snd-emoji" aria-hidden="true">☕</span><span class="snd-name">카페</span>
+        </button>
+      </div>
+      <label class="sound-vol">
+        <span class="sound-vol-ico" aria-hidden="true">🔈</span>
+        <input id="sound-vol" type="range" min="0" max="100" step="1" value="45" aria-label="사운드 볼륨">
+        <span class="sound-vol-val" id="sound-vol-val">45</span>
+      </label>
     </section>
 
     <!-- 함께 몰입 중 -->
@@ -178,7 +296,7 @@
     </section>
 
     <section class="history" id="history"></section>
-    <p class="fine center">기록은 이 기기의 브라우저에만 저장돼요. (v0.1)</p>
+    <p class="fine center">기록은 이 기기의 브라우저에만 저장돼요. (v0.3)</p>
   </main>
 </div>
 

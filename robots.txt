@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://jaehyeon-maker.github.io/Gakhalmo/sitemap.xml
