@@ -211,6 +211,11 @@
     for (let i = 0; i < 5; i += 1) out += chars[Math.floor(Math.random() * chars.length)];
     return out;
   }
+  // 기록·인증카드에 쓰는 방 이름 (공용 로비는 코드 대신 이름으로)
+  function roomLabel(room) {
+    if (!room) return '';
+    return room === LOBBY ? '공용 로비' : `${room}방`;
+  }
   function toast(msg) {
     el.toast.textContent = msg;
     el.toast.classList.add('show');
@@ -1131,7 +1136,7 @@
           <img src="${AVATAR_SRC(avatarById(s.avatar).file)}" alt="" width="34" height="34" loading="lazy">
           <div class="entry-body">
             <div class="entry-task">${escapeHtml(s.task)}</div>
-            <div class="entry-meta">${timeLabel(s.at)} · ${escapeHtml(s.room || '')}방</div>
+            <div class="entry-meta">${timeLabel(s.at)} · ${escapeHtml(roomLabel(s.room))}</div>
           </div>
           <span class="entry-min">${s.minutes}분</span>
         </div>`).join('');
@@ -1279,7 +1284,7 @@
     el.certMinutes.textContent = session.minutes;
     el.certTask.textContent = session.task;
     const d = new Date(session.at);
-    el.certMeta.textContent = `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. · ${session.room}방`;
+    el.certMeta.textContent = `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. · ${roomLabel(session.room)}`;
     el.certSheet.hidden = false;
     document.body.style.overflow = 'hidden';
   }
@@ -1294,7 +1299,7 @@
       `${session.minutes}분, 말 없이 몰입했어요.`,
       '',
       `📖 ${session.task}`,
-      `⏱ ${session.minutes}분 · ${session.room}방`,
+      `⏱ ${session.minutes}분 · ${roomLabel(session.room)}`,
       `🗓 ${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`,
       '',
       '결과보다 과정을 남기는 중 — 각할모(무언의 몰입방)'
