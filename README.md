@@ -78,7 +78,7 @@ gakhalmo/
 ├── supabase-config.js      # Supabase URL·공개 키, 클라이언트 팩토리
 ├── manifest.json           # PWA 매니페스트
 ├── sw.js                   # 오프라인 캐시
-├── supabase/schema.sql     # v0.2 Realtime용 테이블·정책
+├── supabase/schema.sql     # 참고용 (지금 Presence 만 쓰므로 테이블은 필요 없음)
 └── assets/
     ├── avatars/            # real-*.png 원본(1254px)
     │   └── sm/             # real-*.webp 420px (앱이 실제로 불러오는 경량본)
