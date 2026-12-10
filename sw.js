@@ -1,11 +1,11 @@
-/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.3 · 사운드·테마·공용 로비) */
-const CACHE = 'gakhalmo-v0.3.0';
+/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.3.1 · 실제 녹음 몰입 사운드) */
+const CACHE = 'gakhalmo-v0.3.1';
 const SHELL = [
   './',
   'index.html',
-  'styles.css?v=0.3.0',
-  'app.js?v=0.3.0',
-  'supabase-config.js?v=0.3.0',
+  'styles.css?v=0.3.1',
+  'app.js?v=0.3.1',
+  'supabase-config.js?v=0.3.1',
   'manifest.json',
   'assets/avatars/sm/real-cat.webp',
   'assets/avatars/sm/real-monkey.webp',
@@ -19,12 +19,20 @@ const SHELL = [
 ];
 // 검색엔진용 파일은 오프라인 필수가 아니라서, 실패해도 설치는 계속된다.
 const EXTRA = ['robots.txt', 'sitemap.xml'];
+// 몰입 사운드 루프(각 ~530KB) — 오프라인에서도 들을 수 있게 미리 받아 두되,
+// 하나가 실패해도 설치 자체는 계속된다.
+const MEDIA = [
+  'assets/sounds/rain.mp3?v=0.3.1',
+  'assets/sounds/fire.mp3?v=0.3.1',
+  'assets/sounds/cafe.mp3?v=0.3.1'
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
       .then((cache) => cache.addAll(SHELL)
-        .then(() => Promise.all(EXTRA.map((url) => cache.add(url).catch(() => {})))))
+        .then(() => Promise.all(EXTRA.map((url) => cache.add(url).catch(() => {}))))
+        .then(() => Promise.all(MEDIA.map((url) => cache.add(url).catch(() => {})))))
       .then(() => self.skipWaiting())
   );
 });

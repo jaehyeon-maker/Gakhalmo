@@ -8,7 +8,8 @@
 - 서비스 이름: **각할모** (= 각자 할 일 모임)
 - 슬로건: *결과보다 과정을 남기는 중 — 현재진행력*
 - v0.2: **Supabase Realtime(Presence)** 로 같은 방 코드의 사람들이 실시간으로 서로의 상태를 봄 (기록은 여전히 기기 localStorage)
-- v0.3: **몰입 사운드**(빗소리·모닥불·카페, Web Audio 자체 합성) · **감성 테마 4종** · **오늘의 공용 로비** · 카톡/스레드 미리보기(OG)·검색 최적화
+- v0.3: **몰입 사운드**(빗소리·모닥불·카페) · **감성 테마 4종** · **오늘의 공용 로비** · 카톡/스레드 미리보기(OG)·검색 최적화
+- v0.3.1: 몰입 사운드를 **실제 녹음(퍼블릭 도메인) 앰비언스 루프**로 교체 — 34초 무이음매 루프 3종
 - 라이브: <https://jaehyeon-maker.github.io/Gakhalmo/> · 방 링크는 `?room=XXXXX` 로 공유
 
 ---
@@ -43,11 +44,13 @@
 
 ## v0.3에서 더해진 것
 
-**1. 🎧 몰입 사운드 (외부 음원 없이 합성)**
+**1. 🎧 몰입 사운드 (실제 녹음 앰비언스)**
 - 방 화면의 사운드 바: `끄기` / `🌧️ 빗소리` / `🔥 모닥불` / `☕ 카페` + 볼륨 슬라이더
-- Web Audio API로 노이즈를 필터링해 만듭니다(핑크·브라운 노이즈 + 바람 LFO, 불규칙한 타닥타닥, 잔 부딪히는 소리)
+- 퍼블릭 도메인(CC0/PD) 필드 레코딩을 34초 **무이음매 루프**로 잘라 `assets/sounds/*.mp3`(128kbps, 각 ~530KB)에 넣고 그대로 재생
+- Web Audio `AudioBufferSourceNode.loop` 로 틈 없이 반복하고, `GainNode` 로 1.2초 페이드 인 · 0.6초 페이드 아웃 · 볼륨 슬라이더를 매끄럽게 연결
+- 첫 재생 뒤 나머지 사운드는 조용히 미리 받아 두어 전환이 즉시 (서비스워커가 오프라인 캐시)
 - iOS Safari 규칙에 맞춰 `AudioContext`는 **사용자 클릭 안에서** 생성·`resume()` (버튼마다 잠금 해제)
-- 00:00 도달 또는 완료 버튼에서 **차임벨 + 싱잉볼** 완료음
+- 00:00 도달 또는 완료 버튼에서 **부드러운 차임벨**(E5·B5 두 번 + 낮은 몸통음, 짧은 리버브) 완료음
 
 **2. 🎨 감성 배경 테마 4종**
 - `☀️ 코지 페이퍼` · `🌙 미드나잇`(기본) · `🌲 새벽 숲` · `🔥 모닥불`
@@ -112,8 +115,23 @@ gakhalmo/
 └── assets/
     ├── avatars/            # real-*.png 원본(1254px)
     │   └── sm/             # real-*.webp 420px (앱이 실제로 불러오는 경량본)
+    ├── sounds/             # 몰입 사운드 34초 루프 3종 (rain·fire·cafe, mp3 128k)
     └── icons/              # PWA 아이콘 192/512/maskable/apple-touch/favicon
 ```
+
+## 사운드 출처 (퍼블릭 도메인)
+
+세 루프 모두 **CC0 / 퍼블릭 도메인** 녹음만 사용했습니다. 저작권 표시 의무는 없지만 출처를 남깁니다.
+
+| 파일 | 원본 | 기록자 | 라이선스 |
+| --- | --- | --- | --- |
+| `rain.mp3` | *Heavy Rainfall* — La Trinité, Martinique (radio aporee : maps) | radio aporee 기여자 | PD mark 1.0 |
+| `fire.mp3` | *Fireplace in the woods* — Kolonia Mazurska, Mierki, Poland | radio aporee 기여자 | PD mark 1.0 |
+| `cafe.mp3` | *Inside the coffee shop* — Altstadt, Munich | radio aporee 기여자 | PD mark 1.0 |
+
+- 원본 링크: <https://archive.org/details/aporee_71056_82869> · <https://archive.org/details/aporee_54707_62564> · <https://archive.org/details/aporee_23295_27057>
+- 가공: 곡 구간 34초 발췌 → 하이패스/이퀄라이저/라우드니스 정규화 → 4초 이퀄파워 크로스페이드 루프 → 48kHz 스테레오 mp3 128kbps
+- 완료 차임은 파일 없이 Web Audio 로 합성합니다.
 
 ## 다음 단계 (v0.4)
 

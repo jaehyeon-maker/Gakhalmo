@@ -1,8 +1,9 @@
 /* ==========================================================================
-   각할모 · 무언의 몰입방 v0.3
+   각할모 · 무언의 몰입방 v0.3.1
    순수 바닐라 JS. 서버 없이 localStorage로만 동작하고,
    실시간 방 기능은 supabase-config.js 스켈레톤으로 분리해 두었다.
-   v0.3: 자체 합성 몰입 사운드 · 감성 테마 4종 · 오늘의 공용 로비 · SEO
+   v0.3: 몰입 사운드 · 감성 테마 4종 · 오늘의 공용 로비 · SEO
+   v0.3.1: 합성음 대신 실제 녹음(퍼블릭 도메인) 앰비언스 루프로 사운드 교체
    ========================================================================== */
 (() => {
   'use strict';
@@ -284,26 +285,37 @@
     });
   }
 
-  /* ---------------- 몰입 사운드 (Web Audio 자체 합성) ----------------
-     외부 음원 없이 노이즈를 필터링해 빗소리·모닥불·카페 앰비언스를 만들고,
-     완료 시에는 배음이 풍부한 차임벨을 울린다.
-     iOS Safari 는 사용자 제스처 안에서만 AudioContext 를 깨울 수 있으므로
-     버튼 클릭마다 unlock() 을 불러 둔다 (안 켜 두면 자동 완료음이 묵음이 된다).
+  /* ---------------- 몰입 사운드 (실제 녹음 앰비언스 루프) ----------------
+     합성 노이즈 대신, 퍼블릭 도메인(CC0/PD) 필드 레코딩을 34초 무이음매 루프로
+     잘라 assets/sounds/ 에 넣고 그대로 재생한다. 출처와 라이선스는 README 참고.
+     · AudioBufferSourceNode.loop = true → 루프 경계에 틈이 없다
+     · GainNode 페이드 인/아웃 + 마스터 게인으로 볼륨 슬라이더가 매끄럽게 붙는다
+     · iOS Safari 는 사용자 제스처 안에서만 AudioContext 를 깨울 수 있으므로
+       버튼 클릭마다 unlock() 을 불러 둔다 (안 켜 두면 자동 완료음이 묵음이 된다)
      ------------------------------------------------------------------ */
   const Sound = (() => {
-    const FADE_IN = 0.9;
-    const FADE_OUT = 0.55;
+    const FADE_IN = 1.2;
+    const FADE_OUT = 0.6;
+    const SRC = {
+      rain: 'assets/sounds/rain.mp3?v=0.3.1',
+      fire: 'assets/sounds/fire.mp3?v=0.3.1',
+      cafe: 'assets/sounds/cafe.mp3?v=0.3.1'
+    };
 
     let ctx = null;
     let master = null;
-    let bus = null;
-    let live = [];      // 재생 중인 소스 노드
-    let timers = [];    // 크래클·잔소리 예약
-    let shortBuf = null;
+    let bus = null;         // 지금 재생 중인 사운드의 게인
+    let node = null;        // 지금 재생 중인 소스 노드
     let vol = 0.45;
-    let kind = 'off';
+    let kind = 'off';       // UI 가 보는 상태
+    let want = 'off';       // 로딩 중에 다른 걸 골랐는지 판단하는 값
+    let state = 'off';      // off | loading | on
+    let reverb = null;
+    const bufs = {};
+    const loads = {};
+    let warmed = false;
 
-    const gainOf = (v) => Math.pow(clamp(v, 0, 1), 1.4) * 0.6;
+    const gainOf = (v) => Math.pow(clamp(v, 0, 1), 1.35) * 0.85;
 
     function ensure() {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -320,231 +332,187 @@
       return ctx;
     }
 
-    /* 노이즈 버퍼 (white / pink / brown). 양끝을 살짝 깎아 루프 이음매를 감춘다. */
-    function noise(sec, tint, fadeSec) {
-      const len = Math.max(1, Math.floor(ctx.sampleRate * sec));
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      let last = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-      for (let i = 0; i < len; i += 1) {
-        const w = Math.random() * 2 - 1;
-        let v;
-        if (tint === 'brown') {
-          last = (last + 0.02 * w) / 1.02;
-          v = last * 3.2;
-        } else if (tint === 'pink') {
-          b0 = 0.99886 * b0 + w * 0.0555179;
-          b1 = 0.99332 * b1 + w * 0.0750759;
-          b2 = 0.96900 * b2 + w * 0.1538520;
-          b3 = 0.86650 * b3 + w * 0.3104856;
-          b4 = 0.55000 * b4 + w * 0.5329522;
-          b5 = -0.7616 * b5 - w * 0.0168980;
-          v = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
-          b6 = w * 0.115926;
-        } else {
-          v = w * 0.55;
-        }
-        d[i] = v > 1 ? 1 : (v < -1 ? -1 : v);
+    /* 디코더가 남긴 앞뒤 무음을 잘라 루프 이음매를 지킨다 (mp3 패딩 대비) */
+    function trim(buf) {
+      const sr = buf.sampleRate;
+      const n = buf.length;
+      const chans = [];
+      for (let c = 0; c < buf.numberOfChannels; c += 1) chans.push(buf.getChannelData(c));
+      const loud = (i) => chans.some((d) => Math.abs(d[i]) > 0.002);
+      let a = 0;
+      let b = n - 1;
+      while (a < n && !loud(a)) a += 1;
+      while (b > a && !loud(b)) b -= 1;
+      const pad = Math.floor(sr * 0.03);
+      if (a < pad && n - 1 - b < pad) return buf;   // 잘라낼 무음이 거의 없다
+      const out = ctx.createBuffer(buf.numberOfChannels, Math.max(1, b - a + 1), sr);
+      for (let c = 0; c < buf.numberOfChannels; c += 1) {
+        out.getChannelData(c).set(chans[c].subarray(a, b + 1));
       }
-      const fade = Math.floor(ctx.sampleRate * (fadeSec === undefined ? 0.03 : fadeSec));
-      for (let i = 0; i < fade && i < len; i += 1) {
-        const k = i / fade;
-        d[i] *= k;
-        d[len - 1 - i] *= k;
-      }
-      return buf;
+      return out;
     }
 
-    function short() {
-      if (!shortBuf) shortBuf = noise(0.25, 'white', 0);
-      return shortBuf;
-    }
-
-    function loop(buffer, dest, offset) {
-      const s = ctx.createBufferSource();
-      s.buffer = buffer;
-      s.loop = true;
-      s.connect(dest);
-      s.start(0, offset || 0);
-      live.push(s);
-      return s;
-    }
-
-    /* 🌧️ 빗소리: 고역을 정돈한 핑크노이즈 + 먼 빗소리 바닥 + 아주 느린 바람 결 */
-    function buildRain(dest) {
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = 480; hp.Q.value = 0.6;
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 7200; lp.Q.value = 0.4;
-      const g = ctx.createGain(); g.gain.value = 0.4;
-      hp.connect(lp); lp.connect(g); g.connect(dest);
-      loop(noise(7, 'pink'), hp, Math.random() * 5);
-
-      const lp2 = ctx.createBiquadFilter();
-      lp2.type = 'lowpass'; lp2.frequency.value = 320;
-      const g2 = ctx.createGain(); g2.gain.value = 0.26;
-      lp2.connect(g2); g2.connect(dest);
-      loop(noise(8, 'brown'), lp2, Math.random() * 6);
-
-      const wind = ctx.createOscillator();
-      wind.frequency.value = 0.05;
-      const windGain = ctx.createGain(); windGain.gain.value = 0.1;
-      wind.connect(windGain); windGain.connect(g.gain);
-      wind.start();
-      live.push(wind);
-    }
-
-    /* 🔥 모닥불: 낮게 깔리는 장작 소리 + 불규칙한 타닥타닥 */
-    function buildFire(dest) {
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 760; lp.Q.value = 0.7;
-      const g = ctx.createGain(); g.gain.value = 0.46;
-      lp.connect(g); g.connect(dest);
-      loop(noise(8, 'brown'), lp, Math.random() * 6);
-
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass'; bp.frequency.value = 380; bp.Q.value = 0.8;
-      const g2 = ctx.createGain(); g2.gain.value = 0.11;
-      bp.connect(g2); g2.connect(dest);
-      loop(noise(6, 'pink'), bp, Math.random() * 4);
-
-      const pop = () => {
-        if (!ctx || kind !== 'fire') return;
-        const t = ctx.currentTime + Math.random() * 0.1;
-        const dur = 0.012 + Math.random() * 0.045;
-        const bp2 = ctx.createBiquadFilter();
-        bp2.type = 'bandpass';
-        bp2.frequency.value = 1100 + Math.random() * 2400;
-        bp2.Q.value = 1.4;
-        const cg = ctx.createGain();
-        cg.gain.setValueAtTime(0.0001, t);
-        cg.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.2, t + 0.004);
-        cg.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.03);
-        bp2.connect(cg); cg.connect(dest);
-        const s = ctx.createBufferSource();
-        s.buffer = short();
-        s.connect(bp2);
-        s.start(t, Math.random() * 0.12, dur + 0.02);
-        timers.push(setTimeout(pop, 30 + Math.random() * 260));
-      };
-      timers.push(setTimeout(pop, 250));
-    }
-
-    /* ☕ 카페: 낮은 방 웅웅거림 + 느리게 흔들리는 말소리 + 가끔 잔 부딪히는 소리 */
-    function buildCafe(dest) {
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 0.5;
-      const g = ctx.createGain(); g.gain.value = 0.4;
-      lp.connect(g); g.connect(dest);
-      loop(noise(9, 'brown'), lp, Math.random() * 7);
-
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass'; bp.frequency.value = 640; bp.Q.value = 0.9;
-      const g2 = ctx.createGain(); g2.gain.value = 0.11;
-      bp.connect(g2); g2.connect(dest);
-      loop(noise(8, 'pink'), bp, Math.random() * 6);
-
-      const sway = ctx.createOscillator();
-      sway.frequency.value = 0.07;
-      const swayGain = ctx.createGain(); swayGain.gain.value = 0.05;
-      sway.connect(swayGain); swayGain.connect(g2.gain);
-      sway.start();
-      live.push(sway);
-
-      const clink = () => {
-        if (!ctx || kind !== 'cafe') return;
-        const t = ctx.currentTime + 0.05;
-        const f = 1700 + Math.random() * 1500;
-        const g3 = ctx.createGain();
-        g3.gain.setValueAtTime(0.0001, t);
-        g3.gain.exponentialRampToValueAtTime(0.018 + Math.random() * 0.016, t + 0.006);
-        g3.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-        g3.connect(dest);
-        [1, 2.71].forEach((r) => {
-          const o = ctx.createOscillator();
-          o.type = 'sine';
-          o.frequency.value = f * r;
-          o.connect(g3);
-          o.start(t);
-          o.stop(t + 0.6);
+    function load(k) {
+      if (bufs[k]) return Promise.resolve(bufs[k]);
+      if (loads[k]) return loads[k];
+      const c = ensure();
+      if (!c) return Promise.reject(new Error('no audio context'));
+      loads[k] = fetch(SRC[k])
+        .then((res) => {
+          if (!res.ok) throw new Error('http ' + res.status);
+          return res.arrayBuffer();
+        })
+        .then((ab) => new Promise((ok, no) => {
+          const maybe = c.decodeAudioData(ab, ok, no);   // Safari 콜백 + 표준 프로미스 둘 다
+          if (maybe && maybe.then) maybe.then(ok, no);
+        }))
+        .then((buf) => {
+          const t = trim(buf);
+          bufs[k] = t;
+          return t;
+        })
+        .catch((err) => {
+          delete loads[k];
+          throw err;
         });
-        timers.push(setTimeout(clink, 5000 + Math.random() * 8000));
-      };
-      timers.push(setTimeout(clink, 4000));
+      return loads[k];
     }
 
-    function fadeStop(immediate) {
-      timers.forEach(clearTimeout);
-      timers = [];
-      const closing = bus;
-      const nodes = live;
+    /* 한 번 재생에 성공하면 나머지 두 사운드도 조용히 미리 받아 둔다 */
+    function warm() {
+      if (warmed) return;
+      warmed = true;
+      Object.keys(SRC).forEach((k) => { load(k).catch(() => {}); });
+    }
+
+    function fadeOut() {
+      const g = bus;
+      const s = node;
       bus = null;
-      live = [];
-      const kill = () => {
-        nodes.forEach((n) => {
-          try { n.stop(); } catch (e) {}
-          try { n.disconnect(); } catch (e) {}
-        });
-        if (closing) { try { closing.disconnect(); } catch (e) {} }
+      node = null;
+      if (!g) return;
+      const cut = () => {
+        try { if (s) s.stop(); } catch (e) {}
+        try { g.disconnect(); } catch (e) {}
       };
-      if (!ctx || !closing || immediate) { kill(); return; }
+      if (!ctx) { cut(); return; }
       const t = ctx.currentTime;
       try {
-        closing.gain.cancelScheduledValues(t);
-        closing.gain.setValueAtTime(closing.gain.value, t);
-        closing.gain.linearRampToValueAtTime(0, t + FADE_OUT);
+        g.gain.cancelScheduledValues(t);
+        g.gain.setValueAtTime(g.gain.value, t);
+        g.gain.linearRampToValueAtTime(0.0001, t + FADE_OUT);
       } catch (e) {}
-      setTimeout(kill, FADE_OUT * 1000 + 150);
+      setTimeout(cut, FADE_OUT * 1000 + 200);
     }
 
     function play(k) {
       const c = ensure();
-      if (!c) { toast('이 브라우저에서는 사운드를 켤 수 없어요'); return false; }
-      fadeStop(false);
-      kind = (k === 'rain' || k === 'fire' || k === 'cafe') ? k : 'off';
-      if (kind === 'off') return true;
-      bus = c.createGain();
-      bus.gain.setValueAtTime(0.0001, c.currentTime);
-      bus.connect(master);
-      if (kind === 'rain') buildRain(bus);
-      else if (kind === 'fire') buildFire(bus);
-      else buildCafe(bus);
-      bus.gain.linearRampToValueAtTime(1, c.currentTime + FADE_IN);
-      return true;
+      if (!c || !SRC[k]) return Promise.resolve(false);
+      kind = k;
+      want = k;
+      state = 'loading';
+      fadeOut();
+      return load(k)
+        .then((buf) => {
+          if (want !== k || !ctx) return false;      // 로딩 중에 다른 걸 골랐으면 버린다
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, ctx.currentTime);
+          g.connect(master);
+          const s = ctx.createBufferSource();
+          s.buffer = buf;
+          s.loop = true;
+          s.loopStart = 0;
+          s.loopEnd = buf.duration;
+          s.connect(g);
+          s.start(0);
+          g.gain.linearRampToValueAtTime(1, ctx.currentTime + FADE_IN);
+          bus = g;
+          node = s;
+          state = 'on';
+          warm();
+          return true;
+        })
+        .catch(() => {
+          if (want === k) {
+            kind = 'off';
+            want = 'off';
+            state = 'off';
+          }
+          return false;
+        });
     }
 
-    /* 완료음: 맑은 차임벨(배음 5개) 두 번, 낮은 싱잉볼 배음을 아래에 깔아 준다. */
+    function stop() {
+      kind = 'off';
+      want = 'off';
+      state = 'off';
+      fadeOut();
+    }
+
+    /* 완료음: 부드러운 종소리 두 번 + 낮은 몸통음, 짧은 리버브로 감싼다 */
+    function space() {
+      if (reverb || !ctx) return reverb;
+      const len = Math.floor(ctx.sampleRate * 1.6);
+      const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let c = 0; c < 2; c += 1) {
+        const d = buf.getChannelData(c);
+        for (let i = 0; i < len; i += 1) {
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+        }
+      }
+      reverb = ctx.createConvolver();
+      reverb.buffer = buf;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.3;
+      reverb.connect(wet);
+      wet.connect(master);
+      return reverb;
+    }
+
     function chime() {
       const c = ensure();
       if (!c || !master) return;
-      const t0 = c.currentTime + 0.06;
-      const strike = (at, amp) => {
-        const base = 523.25;
-        [[1, 0.5], [2.0, 0.26], [2.76, 0.15], [4.07, 0.08], [5.43, 0.05]].forEach(([r, a]) => {
-          const o = c.createOscillator();
-          o.type = 'sine';
-          o.frequency.value = base * r;
-          const g = c.createGain();
-          g.gain.setValueAtTime(0.0001, at);
-          g.gain.exponentialRampToValueAtTime(amp * a, at + 0.012);
-          g.gain.exponentialRampToValueAtTime(0.0001, at + 1.4 + 2.4 / r);
-          o.connect(g); g.connect(master);
-          o.start(at);
-          o.stop(at + 4.4);
-        });
-        const o2 = c.createOscillator();
-        o2.type = 'sine';
-        o2.frequency.value = base * 0.499;
-        const g2 = c.createGain();
-        g2.gain.setValueAtTime(0.0001, at);
-        g2.gain.exponentialRampToValueAtTime(amp * 0.16, at + 0.3);
-        g2.gain.exponentialRampToValueAtTime(0.0001, at + 5.2);
-        o2.connect(g2); g2.connect(master);
-        o2.start(at);
-        o2.stop(at + 5.4);
+      const wet = space();
+      const t0 = c.currentTime + 0.05;
+      const strike = (at, amp, base) => {
+        const lp = c.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 3400;
+        lp.Q.value = 0.3;
+        const out = c.createGain();
+        out.gain.value = 1;
+        lp.connect(out);
+        out.connect(master);
+        if (wet) out.connect(wet);
+        [[1, 0.55, 2.6], [2.0, 0.2, 1.7], [2.98, 0.1, 1.1], [4.16, 0.05, 0.7], [5.43, 0.025, 0.5]]
+          .forEach(([r, a, dec]) => {
+            const o = c.createOscillator();
+            o.type = 'sine';
+            o.frequency.value = base * r * (1 + (Math.random() - 0.5) * 0.003);
+            const g = c.createGain();
+            const end = at + 0.8 + dec * 1.7;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(amp * a, at + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, end);
+            o.connect(g);
+            g.connect(lp);
+            o.start(at);
+            o.stop(end + 0.08);
+          });
       };
-      strike(t0, 0.9);
-      strike(t0 + 1.4, 0.62);
+      strike(t0, 0.16, 659.25);            // E5
+      strike(t0 + 0.52, 0.11, 987.77);     // B5
+      const body = c.createOscillator();   // 낮게 깔리는 몸통음
+      body.type = 'sine';
+      body.frequency.value = 329.63;       // E4
+      const bg = c.createGain();
+      bg.gain.setValueAtTime(0.0001, t0);
+      bg.gain.exponentialRampToValueAtTime(0.05, t0 + 0.25);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t0 + 3.2);
+      body.connect(bg);
+      bg.connect(master);
+      body.start(t0);
+      body.stop(t0 + 3.3);
     }
 
     /* iOS: 제스처 안에서 무음 버퍼를 한 번 흘려보내 오디오 잠금을 풀어 둔다 */
@@ -557,11 +525,6 @@
         s.connect(ctx.destination);
         s.start(0);
       } catch (e) {}
-    }
-
-    function stop() {
-      kind = 'off';
-      fadeStop(false);
     }
 
     function setVolume(v) {
@@ -581,20 +544,25 @@
       unlock,
       setVolume,
       getVolume: () => vol,
-      getKind: () => kind
+      getKind: () => kind,
+      getState: () => state
     };
   })();
 
   /* ---------------- 사운드 UI ---------------- */
   function renderSound() {
     const k = Sound.getKind();
+    const st = Sound.getState();
     const pct = Math.round(Sound.getVolume() * 100);
     $$('.snd', el.soundChips).forEach((b) => {
       const on = b.dataset.sound === k;
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.setAttribute('aria-busy', on && st === 'loading' ? 'true' : 'false');
     });
-    el.soundNow.textContent = k === 'off' ? '꺼짐' : `${SOUND_LABEL[k]} 재생 중`;
+    if (k === 'off') el.soundNow.textContent = '꺼짐';
+    else if (st === 'loading') el.soundNow.textContent = `${SOUND_LABEL[k]} 불러오는 중…`;
+    else el.soundNow.textContent = `${SOUND_LABEL[k]} 재생 중`;
     el.sound.dataset.on = k === 'off' ? 'off' : 'on';
     el.soundVolVal.textContent = String(pct);
     if (document.activeElement !== el.soundVol) el.soundVol.value = String(pct);
@@ -1400,10 +1368,15 @@
       if (k === 'off' || k === Sound.getKind()) {
         Sound.stop();
         toast('사운드를 껐어요');
-      } else if (Sound.play(k)) {
-        toast(`${SOUND_LABEL[k]} 켜짐 · 볼륨 ${Math.round(Sound.getVolume() * 100)}`);
+        renderSound();
+        return;
       }
-      renderSound();
+      renderSound();            // 먼저 '불러오는 중…' 으로 바뀌어 손맛이 있다
+      Sound.play(k).then((ok) => {
+        if (ok) toast(`${SOUND_LABEL[k]} 켜짐 · 볼륨 ${Math.round(Sound.getVolume() * 100)}`);
+        else toast('사운드를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요');
+        renderSound();
+      });
     });
     el.soundVol.addEventListener('input', () => {
       Sound.unlock();
