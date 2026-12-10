@@ -22,9 +22,9 @@ const EXTRA = ['robots.txt', 'sitemap.xml'];
 // 몰입 사운드 루프(각 ~530KB) — 오프라인에서도 들을 수 있게 미리 받아 두되,
 // 하나가 실패해도 설치 자체는 계속된다.
 const MEDIA = [
-  'assets/sounds/rain.mp3?v=0.3.1',
-  'assets/sounds/fire.mp3?v=0.3.1',
-  'assets/sounds/cafe.mp3?v=0.3.1'
+  'assets/sounds/rain.mp3?v=0.3.1&b=2',
+  'assets/sounds/fire.mp3?v=0.3.1&b=2',
+  'assets/sounds/cafe.mp3?v=0.3.1&b=2'
 ];
 
 self.addEventListener('install', (event) => {

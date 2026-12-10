@@ -297,9 +297,9 @@
     const FADE_IN = 1.2;
     const FADE_OUT = 0.6;
     const SRC = {
-      rain: 'assets/sounds/rain.mp3?v=0.3.1',
-      fire: 'assets/sounds/fire.mp3?v=0.3.1',
-      cafe: 'assets/sounds/cafe.mp3?v=0.3.1'
+      rain: 'assets/sounds/rain.mp3?v=0.3.1&b=2',
+      fire: 'assets/sounds/fire.mp3?v=0.3.1&b=2',
+      cafe: 'assets/sounds/cafe.mp3?v=0.3.1&b=2'
     };
 
     let ctx = null;
