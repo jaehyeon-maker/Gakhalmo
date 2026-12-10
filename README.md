@@ -88,6 +88,10 @@ python3 -m http.server 8080
 2. 주소: <https://jaehyeon-maker.github.io/Gakhalmo/>
 3. `gh run list -R jaehyeon-maker/Gakhalmo --limit 1` 로 배포 상태 확인
 
+> GitHub Pages는 정적 파일을 10분간 캐시합니다. `index.html`은 바로 갱신되지만
+> `app.js` · `styles.css`는 그전 버전이 남을 수 있어서, `index.html`과 `sw.js`의
+> `?v=` 값을 배포할 때마다 함께 올립니다. (`sw.js`의 `CACHE` 이름도 같이)
+
 > 정적 파일이라 별도 빌드 설정이 필요 없습니다. (Vercel에 올려도 그대로 동작합니다)
 
 ---

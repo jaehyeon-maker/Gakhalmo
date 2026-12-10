@@ -3,9 +3,9 @@ const CACHE = 'gakhalmo-v0.3.0';
 const SHELL = [
   './',
   'index.html',
-  'styles.css',
-  'app.js',
-  'supabase-config.js',
+  'styles.css?v=0.3.0',
+  'app.js?v=0.3.0',
+  'supabase-config.js?v=0.3.0',
   'manifest.json',
   'assets/avatars/sm/real-cat.webp',
   'assets/avatars/sm/real-monkey.webp',
