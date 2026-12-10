@@ -1,11 +1,11 @@
-/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.3.1 · 실제 녹음 몰입 사운드) */
-const CACHE = 'gakhalmo-v0.3.1';
+/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.3.2 · 잔비·장작 타닥 몰입 사운드) */
+const CACHE = 'gakhalmo-v0.3.2';
 const SHELL = [
   './',
   'index.html',
-  'styles.css?v=0.3.1',
-  'app.js?v=0.3.1',
-  'supabase-config.js?v=0.3.1',
+  'styles.css?v=0.3.2',
+  'app.js?v=0.3.2',
+  'supabase-config.js?v=0.3.2',
   'manifest.json',
   'assets/avatars/sm/real-cat.webp',
   'assets/avatars/sm/real-monkey.webp',
@@ -22,9 +22,9 @@ const EXTRA = ['robots.txt', 'sitemap.xml'];
 // 몰입 사운드 루프(각 ~530KB) — 오프라인에서도 들을 수 있게 미리 받아 두되,
 // 하나가 실패해도 설치 자체는 계속된다.
 const MEDIA = [
-  'assets/sounds/rain.mp3?v=0.3.1&b=2',
-  'assets/sounds/fire.mp3?v=0.3.1&b=2',
-  'assets/sounds/cafe.mp3?v=0.3.1&b=2'
+  'assets/sounds/rain.mp3?v=0.3.2&b=3',
+  'assets/sounds/fire.mp3?v=0.3.2&b=3',
+  'assets/sounds/cafe.mp3?v=0.3.2&b=3'
 ];
 
 self.addEventListener('install', (event) => {

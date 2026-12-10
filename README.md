@@ -10,6 +10,7 @@
 - v0.2: **Supabase Realtime(Presence)** 로 같은 방 코드의 사람들이 실시간으로 서로의 상태를 봄 (기록은 여전히 기기 localStorage)
 - v0.3: **몰입 사운드**(빗소리·모닥불·카페) · **감성 테마 4종** · **오늘의 공용 로비** · 카톡/스레드 미리보기(OG)·검색 최적화
 - v0.3.1: 몰입 사운드를 **실제 녹음(퍼블릭 도메인) 앰비언스 루프**로 교체 — 34초 무이음매 루프 3종
+- v0.3.2: 빗소리·모닥불을 **잔비(잎 위 빗방울)·장작 타닥 소리**로 교체 (카페는 그대로) — 귀 피드백 반영
 - 라이브: <https://jaehyeon-maker.github.io/Gakhalmo/> · 방 링크는 `?room=XXXXX` 로 공유
 
 ---
@@ -95,7 +96,7 @@ python3 -m http.server 8080
 > `app.js` · `styles.css`는 그전 버전이 남을 수 있어서, `index.html`과 `sw.js`의
 > `?v=` 값을 배포할 때마다 함께 올립니다. (`sw.js`의 `CACHE` 이름도 같이)
 >
-> 사운드 파일도 같은 이유로 `?v=0.3.1&b=2` 처럼 **b 값을 따로** 붙입니다. 서비스워커가
+> 사운드 파일도 같은 이유로 `?v=0.3.2&b=3` 처럼 **b 값을 따로** 붙입니다. 서비스워커가
 > 같은 주소를 캐시 우선으로 돌려주기 때문에, `assets/sounds/`를 다시 만들면 `app.js` ·
 > `sw.js` 양쪽의 b 값을 함께 올려야 기기에 새 음원이 내려갑니다.
 
@@ -123,18 +124,36 @@ gakhalmo/
     └── icons/              # PWA 아이콘 192/512/maskable/apple-touch/favicon
 ```
 
+## v0.3.2에서 바뀐 사운드
+
+| 파일 | v0.3.1 | v0.3.2 |
+| --- | --- | --- |
+| `rain.mp3` | 폭우 + 홈통 물소리 → 고음이 지글거려 "고기 굽는 소리"처럼 들림 | 잎 위에 떨어지는 잔비. 3.2kHz 부스트 제거·3kHz 완만한 딥·5.5kHz 위 롤오프로 치찰음만 덜어냄 |
+| `fire.mp3` | 불꽃/바람 웅웅거림 위주 | 장작이 타닥거리는 캠프파이어. 타닥 과도음은 그대로 살리고 250Hz 탁함과 9kHz 위 히스만 정리 |
+| `cafe.mp3` | 그대로 | 그대로 (변경 없음) |
+
+라우드니스는 **정적 게인**으로 맞추고 넘치는 피크만 짧은 리미터로 잡습니다. 컴프레서로 짓누르지 않아
+타닥거림·빗방울의 다이내믹이 남아 있습니다. (빗소리 −21.9 LUFS · 모닥불 −25.0 LUFS, 피크 −0.4/−1.0 dBFS)
+
+다시 만들 때: `assets/sounds/` 루프는 `tools/build_sounds.py` 로 재생성합니다.
+```bash
+cd tools && python3 build_sounds.py rain fire   # cafe 는 --all 로만 다시 만든다
+```
+사운드를 갈아 끼운 뒤에는 `app.js` · `sw.js` 의 `?v=…&b=` 값을 함께 올려야 기기 캐시가 갱신됩니다.
+
 ## 사운드 출처 (퍼블릭 도메인)
 
 세 루프 모두 **CC0 / 퍼블릭 도메인** 녹음만 사용했습니다. 저작권 표시 의무는 없지만 출처를 남깁니다.
 
 | 파일 | 원본 | 기록자 | 라이선스 |
 | --- | --- | --- | --- |
-| `rain.mp3` | *Heavy Rainfall* — La Trinité, Martinique (radio aporee : maps) | radio aporee 기여자 | PD mark 1.0 |
-| `fire.mp3` | *Fireplace in the woods* — Kolonia Mazurska, Mierki, Poland | radio aporee 기여자 | PD mark 1.0 |
-| `cafe.mp3` | *Inside the coffee shop* — Altstadt, Munich | radio aporee 기여자 | PD mark 1.0 |
+| `rain.mp3` | *Rain in the valley full of fallen leaves* — Sirutėnai, Lithuania (radio aporee : maps) | alas23/sala | PD mark 1.0 |
+| `fire.mp3` | *Campfire at dusk* — Rolley Lake Trail, Mission, BC, Canada (radio aporee : maps) | speltier | PD mark 1.0 |
+| `cafe.mp3` | *Inside the coffee shop* — Altstadt, Munich (radio aporee : maps) | radio aporee 기여자 | PD mark 1.0 |
 
-- 원본 링크: <https://archive.org/details/aporee_71056_82869> · <https://archive.org/details/aporee_54707_62564> · <https://archive.org/details/aporee_23295_27057>
-- 가공: 곡 구간 34초 발췌 → 하이패스/이퀄라이저/라우드니스 정규화 → 4초 이퀄파워 크로스페이드 루프 → 48kHz 스테레오 mp3 128kbps
+- 원본 링크: <https://archive.org/details/aporee_66409_76780> · <https://archive.org/details/aporee_51228_58465> · <https://archive.org/details/aporee_23295_27057>
+- v0.3.1 에서 쓰던 원본(폭우·숲속 벽난로): <https://archive.org/details/aporee_71056_82869> · <https://archive.org/details/aporee_54707_62564>
+- 가공: 곡 구간 34초 발췌 → 하이패스/이퀄라이저 → 정적 게인(피크 리미터) → 4초 이퀄파워 크로스페이드 루프 → 48kHz 스테레오 mp3 128kbps
 - 완료 차임은 파일 없이 Web Audio 로 합성합니다.
 
 ## 다음 단계 (v0.4)

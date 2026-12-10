@@ -1,9 +1,10 @@
 /* ==========================================================================
-   각할모 · 무언의 몰입방 v0.3.1
+   각할모 · 무언의 몰입방 v0.3.2
    순수 바닐라 JS. 서버 없이 localStorage로만 동작하고,
    실시간 방 기능은 supabase-config.js 스켈레톤으로 분리해 두었다.
    v0.3: 몰입 사운드 · 감성 테마 4종 · 오늘의 공용 로비 · SEO
    v0.3.1: 합성음 대신 실제 녹음(퍼블릭 도메인) 앰비언스 루프로 사운드 교체
+   v0.3.2: 빗소리·모닥불을 잔비(잎 위 빗방울)·장작 타닥 소리로 교체 (카페는 그대로)
    ========================================================================== */
 (() => {
   'use strict';
@@ -297,9 +298,9 @@
     const FADE_IN = 1.2;
     const FADE_OUT = 0.6;
     const SRC = {
-      rain: 'assets/sounds/rain.mp3?v=0.3.1&b=2',
-      fire: 'assets/sounds/fire.mp3?v=0.3.1&b=2',
-      cafe: 'assets/sounds/cafe.mp3?v=0.3.1&b=2'
+      rain: 'assets/sounds/rain.mp3?v=0.3.2&b=3',
+      fire: 'assets/sounds/fire.mp3?v=0.3.2&b=3',
+      cafe: 'assets/sounds/cafe.mp3?v=0.3.2&b=3'
     };
 
     let ctx = null;
