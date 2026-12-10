@@ -1,0 +1,9 @@
+# Node / 에디터
+node_modules/
+.DS_Store
+*.log
+.env
+.env.*
+
+# Vercel
+.vercel/

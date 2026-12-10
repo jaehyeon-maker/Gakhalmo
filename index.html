@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>각할모 · 무언의 몰입방</title>
+<meta name="description" content="말 없이 각자 할 일에 몰입하는 방. 설치 없이 링크 하나로 모이는 무언의 몰입방, 각할모.">
+<meta name="theme-color" content="#0D1114" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F7F5F0" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="각할모">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icons/favicon.png" sizes="64x64">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="ambient" aria-hidden="true">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+</div>
+
+<div class="app" id="app">
+
+  <!-- ============ 1. 입장 / 내 자리 세팅 ============ -->
+  <main class="view" id="view-setup">
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">각</div>
+      <h1 class="brand-title">각할모</h1>
+      <p class="brand-sub">말은 빼고, 각자 할 일만.<br>링크 하나로 모이는 <b>무언의 몰입방</b>.</p>
+    </header>
+
+    <form id="setup-form" class="stack" novalidate>
+      <section class="card">
+        <p class="label">내 자리</p>
+        <label class="field">
+          <span class="field-label">닉네임</span>
+          <input id="nick-input" name="nick" type="text" maxlength="12" autocomplete="nickname"
+                 placeholder="예: 재현" enterkeyhint="next" required>
+        </label>
+        <label class="field">
+          <span class="field-label">오늘 할 일 한 줄</span>
+          <input id="task-input" name="task" type="text" maxlength="40"
+                 placeholder="예: 책 30쪽 읽기" enterkeyhint="done" required>
+        </label>
+      </section>
+
+      <section class="card">
+        <p class="label">목표 시간</p>
+        <div class="seg" id="target-seg" role="radiogroup" aria-label="목표 시간">
+          <button type="button" class="seg-btn is-active" data-target="25" role="radio" aria-checked="true">25분</button>
+          <button type="button" class="seg-btn" data-target="50" role="radio" aria-checked="false">50분</button>
+          <button type="button" class="seg-btn" data-target="0" role="radio" aria-checked="false">자유</button>
+        </div>
+        <p class="hint" id="target-hint">뽀모도로 한 판. 25분 뒤 인증 카드가 나와요.</p>
+      </section>
+
+      <section class="card">
+        <p class="label">내 아바타 <span class="label-note">6종</span></p>
+        <div class="avatar-grid" id="avatar-grid"></div>
+      </section>
+
+      <section class="card">
+        <p class="label">방</p>
+        <div class="room-row">
+          <label class="field grow">
+            <span class="field-label">방 코드</span>
+            <input id="room-input" name="room" type="text" maxlength="8" placeholder="MINT7"
+                   autocapitalize="characters" autocomplete="off" spellcheck="false">
+          </label>
+          <button type="button" class="btn ghost" id="gen-room">새 방</button>
+        </div>
+        <p class="hint">비워 두면 새 방이 만들어져요. 친구에겐 <b>링크만</b> 보내면 끝.</p>
+      </section>
+
+      <button class="btn primary big" type="submit">방에 들어가기</button>
+      <p class="fine">설치 없이 브라우저에서 바로. 내 기록은 이 기기에만 저장돼요.</p>
+    </form>
+  </main>
+
+  <!-- ============ 2. 무언의 몰입방 ============ -->
+  <main class="view" id="view-room" hidden>
+    <header class="room-head">
+      <div class="room-id">
+        <p class="room-kicker">무언의 몰입방</p>
+        <h2 class="room-name"><span id="room-code">MINT7</span></h2>
+      </div>
+      <div class="head-actions">
+        <button class="icon-btn" id="btn-copy" type="button" aria-label="방 링크 복사" title="방 링크 복사">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-theme" type="button" aria-label="테마 바꾸기" title="테마 바꾸기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-leave" type="button" aria-label="방 나가기" title="방 나가기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="presence" id="presence" aria-live="polite">
+      <div class="presence-stack" id="presence-stack"></div>
+      <p class="presence-text"><b id="presence-count">4</b>명이 말 없이 몰입 중</p>
+      <span class="live-dot" aria-hidden="true"></span>
+    </div>
+
+    <!-- 내 책상 -->
+    <section class="card desk" id="my-desk">
+      <div class="desk-top">
+        <img class="me-avatar" id="me-avatar" alt="" width="48" height="48">
+        <div class="desk-id">
+          <strong id="me-nick">나</strong>
+          <span id="me-task">오늘 할 일</span>
+        </div>
+        <span class="status" id="me-status" data-state="idle">준비됨</span>
+      </div>
+
+      <div class="timer">
+        <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
+          <circle class="ring-track" cx="110" cy="110" r="98"></circle>
+          <circle class="ring-progress" id="ring-progress" cx="110" cy="110" r="98"></circle>
+        </svg>
+        <div class="timer-center">
+          <div class="time" id="time" role="timer" aria-live="off">25:00</div>
+          <div class="timer-label" id="timer-label">몰입 준비</div>
+        </div>
+      </div>
+
+      <div class="timer-actions">
+        <button class="btn primary" id="btn-start" type="button">몰입 시작</button>
+        <button class="btn ghost" id="btn-add" type="button" title="5분 더">+5분</button>
+        <button class="btn ghost" id="btn-done" type="button">완료</button>
+      </div>
+      <p class="desk-foot" id="desk-foot">말하지 않아도 괜찮아요. 타이머만 켜 두세요.</p>
+    </section>
+
+    <!-- 함께 몰입 중 -->
+    <section class="mates">
+      <div class="section-head">
+        <h3>함께 몰입 중</h3>
+        <span class="count" id="mate-count">3명</span>
+      </div>
+      <div class="mate-grid" id="mate-grid"></div>
+      <p class="note" id="demo-note">
+        <span class="demo-badge">데모</span> 지금은 예시 메이트예요. Supabase를 연결하면 친구들이 실시간으로 보여요.
+      </p>
+    </section>
+  </main>
+
+  <!-- ============ 3. 현재진행력 기록 ============ -->
+  <main class="view" id="view-records" hidden>
+    <header class="room-head">
+      <div class="room-id">
+        <p class="room-kicker">현재진행력</p>
+        <h2 class="room-name">내 몰입 기록</h2>
+      </div>
+      <div class="head-actions">
+        <button class="icon-btn" id="btn-back-room" type="button" aria-label="몰입방으로" title="몰입방으로">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="stats" id="stats">
+      <div class="stat">
+        <span class="stat-label">오늘</span>
+        <strong><span id="stat-today">0</span><small>분</small></strong>
+      </div>
+      <div class="stat">
+        <span class="stat-label">연속 몰입</span>
+        <strong><span id="stat-streak">0</span><small>일</small></strong>
+      </div>
+      <div class="stat">
+        <span class="stat-label">누적 세션</span>
+        <strong><span id="stat-count">0</span><small>회</small></strong>
+      </div>
+    </section>
+
+    <section class="history" id="history"></section>
+    <p class="fine center">기록은 이 기기의 브라우저에만 저장돼요. (v0.1)</p>
+  </main>
+</div>
+
+<!-- 하단 탭 -->
+<nav class="tabbar" id="tabbar" hidden>
+  <button class="tab is-active" id="tab-room" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="3"/><path d="M8 21h8"/></svg>
+    <span>몰입</span>
+  </button>
+  <button class="tab" id="tab-records" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-5 3 3 5-7"/></svg>
+    <span>기록</span>
+  </button>
+</nav>
+
+<!-- 완료 인증 카드 -->
+<div class="sheet-wrap" id="cert-sheet" hidden>
+  <div class="sheet-scrim" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cert-title">
+    <p class="cert-kicker">오늘의 몰입 인증</p>
+    <h3 class="cert-title" id="cert-title">말 없이, 흘려보낸 시간</h3>
+    <div class="cert">
+      <img class="cert-avatar" id="cert-avatar" alt="" width="72" height="72">
+      <p class="cert-minutes"><span id="cert-minutes">25</span><small>분</small></p>
+      <p class="cert-task" id="cert-task">책 30쪽 읽기</p>
+      <p class="cert-meta" id="cert-meta">2026. 12. 10 · 각할모</p>
+      <p class="cert-quote">"결과보다 과정을 남기는 중"</p>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn primary" id="btn-share" type="button">공유 문구 복사</button>
+      <button class="btn ghost" id="btn-cert-close" type="button">기록 보기</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="supabase-config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
