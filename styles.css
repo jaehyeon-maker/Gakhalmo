@@ -439,6 +439,22 @@ small { font-size: 0.62em; font-weight: 600; }
 .presence-stack img:first-child { margin-left: 0; }
 .presence-text { font-size: 13px; color: var(--ink-2); flex: 1; }
 .presence-text b { color: var(--ink); font-weight: 700; }
+.presence-mode {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  background: var(--surface-2);
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-left: 5px;
+  vertical-align: 1px;
+}
+.presence[data-state="live"] { border-color: var(--line-strong); }
+.presence[data-state="live"] .live-dot { background: var(--moss); }
+.presence[data-state="connecting"] .live-dot { background: var(--amber); animation: none; }
+.presence[data-state="error"] .live-dot { background: var(--rose); animation: none; }
+.presence[data-state="off"] .live-dot { background: var(--ink-3); animation: none; }
 .live-dot {
   width: 7px; height: 7px;
   border-radius: 50%;
@@ -626,6 +642,56 @@ small { font-size: 0.62em; font-weight: 600; }
   color: var(--ink-3);
 }
 .mate.is-done img { filter: grayscale(0.6); opacity: 0.75; }
+.mate.is-live {
+  border-color: var(--line-strong);
+  box-shadow: inset 0 0 0 1px var(--moss-soft);
+}
+.mate.is-live::after {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--moss);
+  opacity: 0.55;
+}
+.mate-name { min-width: 0; }
+.live-badge {
+  flex: none;
+  margin-left: auto;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  color: var(--moss-ink);
+  background: var(--moss);
+  border-radius: 999px;
+  padding: 1px 7px;
+  animation: livePulse 2.4s ease-in-out infinite;
+}
+.note .live-badge {
+  background: var(--moss-soft);
+  color: var(--moss);
+  animation: none;
+  margin-left: 0;
+}
+@keyframes livePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+.note-btn {
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 9px;
+  margin-left: 6px;
+  cursor: pointer;
+}
+.note-btn:active { transform: scale(0.97); }
+.note-btn:hover { color: var(--ink); }
 
 /* ---------- 3. records ---------- */
 .stats {

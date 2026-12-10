@@ -59,11 +59,24 @@
     profile: null,      // { nick, task, avatar, target, room }
     timer: null,        // { status, targetSec, elapsed, startedAt }
     sessions: [],
-    mates: [],
+    demoMates: [],      // 실제 접속자가 없을 때 함께 보여주는 예시 메이트
+    realMates: [],      // Supabase Presence 로 들어온 실제 접속자
+    showDemo: true,
+    demoTouched: false, // 사용자가 직접 데모 토글을 건드렸는지
     target: 25,
     avatar: AVATARS[0].id,
     view: 'setup',
-    lastTickSecond: null
+    lastTickSecond: null,
+    lastMateTick: 0
+  };
+
+  /* ---------------- 실시간 연결 상태 ---------------- */
+  const RT = {
+    client: null,
+    channel: null,
+    room: null,
+    status: 'off',   // off | connecting | live | error
+    myId: null
   };
 
   /* ---------------- DOM ---------------- */
@@ -92,7 +105,7 @@
     el.btnLeave = $('#btn-leave');
     el.presence = $('#presence');
     el.presenceStack = $('#presence-stack');
-    el.presenceCount = $('#presence-count');
+    el.presenceText = $('#presence-text');
 
     el.meAvatar = $('#me-avatar');
     el.meNick = $('#me-nick');
@@ -342,29 +355,170 @@
         startedAt: 0
       };
     }
+    if (!state.demoMates.length) {
+      state.demoMates = DEMO_MATES.map((m) => ({ ...m }));
+    }
     if (opts.fresh) {
-      state.mates = DEMO_MATES.map((m) => ({ ...m }));
-      renderMates();
-    } else if (!state.mates.length) {
-      state.mates = DEMO_MATES.map((m) => ({ ...m }));
-      renderMates();
+      state.demoMates = DEMO_MATES.map((m) => ({ ...m }));
+      if (!state.demoTouched) state.showDemo = true;
     }
 
     startTicking();
     renderTimer();
-    renderPresence();
+    renderMates();
+    connectRealtime(p.room);
     window.scrollTo({ top: 0 });
   }
 
   function renderPresence() {
-    const active = state.mates.filter((m) => m.status !== 'done');
-    const total = active.length + 1;
-    el.presenceCount.textContent = total;
-    const stack = [state.profile.avatar, ...active.map((m) => m.avatar)].slice(0, 4);
+    if (!el.presenceText) return;
+    const realN = state.realMates.length;
+    const demoN = state.showDemo ? state.demoMates.filter((m) => m.status !== 'done').length : 0;
+    const total = realN + demoN + 1;
+
+    const stack = [state.profile ? state.profile.avatar : AVATARS[0].id]
+      .concat(state.realMates.map((m) => m.avatar))
+      .concat(state.showDemo ? state.demoMates.map((m) => m.avatar) : [])
+      .slice(0, 4);
     el.presenceStack.innerHTML = stack
       .map((id) => `<img src="${AVATAR_SRC(avatarById(id).file)}" alt="" width="24" height="24">`)
       .join('');
-    el.mateCount.textContent = `${active.length}명`;
+
+    el.presence.dataset.state = RT.status;
+    if (RT.status === 'live') {
+      el.presenceText.innerHTML = `🟢 실시간 연결됨 · <b>${realN + 1}</b>명 몰입 중`;
+    } else if (RT.status === 'connecting') {
+      el.presenceText.innerHTML = `🟡 실시간 연결 중… · <b>${total}</b>명`;
+    } else if (RT.status === 'error') {
+      el.presenceText.innerHTML = `🔴 실시간 연결 끊김 · <b>${total}</b>명`;
+    } else {
+      el.presenceText.innerHTML = `<b>${total}</b>명이 말 없이 몰입 중 <span class="presence-mode">데모</span>`;
+    }
+  }
+
+  /* ---------------- 실시간 (Supabase Realtime Presence) ----------------
+     같은 방 코드로 들어온 사람들의 "지금 상태"만 주고받는다.
+     별도 테이블 없이 채널 하나(gakhalmo:room:CODE)의 presence 로만 동작.
+     ------------------------------------------------------------------ */
+  function clientId() {
+    const KEY = 'gakhalmo.clientId';
+    try {
+      let id = sessionStorage.getItem(KEY);
+      if (!id) {
+        id = `u_${Math.random().toString(36).slice(2, 10)}`;
+        sessionStorage.setItem(KEY, id);
+      }
+      return id;
+    } catch (e) {
+      return `u_${Math.random().toString(36).slice(2, 10)}`;
+    }
+  }
+
+  function myPresence() {
+    const p = state.profile;
+    const t = state.timer;
+    return {
+      id: RT.myId,
+      name: p ? p.nick : '',
+      goal: p ? p.task : '',
+      avatar: p ? p.avatar : 'cat',
+      status: t ? t.status : 'idle',
+      startedAt: t && t.status === 'running' ? t.startedAt : 0,
+      targetSec: t ? t.targetSec : 0,
+      elapsedSec: Math.round(t ? t.elapsed : 0)
+    };
+  }
+
+  function connectRealtime(room) {
+    const rt = window.GakhalmoRealtime;
+    if (!rt || !rt.isConfigured()) {
+      RT.status = 'off';
+      renderPresence();
+      return;
+    }
+    RT.client = rt.getClient();
+    if (!RT.client) {
+      RT.status = 'off';
+      renderPresence();
+      return;
+    }
+    if (!RT.myId) RT.myId = clientId();
+    if (RT.channel && RT.room === room && RT.status !== 'off') return;
+
+    disconnectRealtime(false);
+    RT.room = room;
+    RT.status = 'connecting';
+
+    const channel = RT.client.channel(`${'gakhalmo:room:'}${room}`, {
+      config: { presence: { key: RT.myId } }
+    });
+    RT.channel = channel;
+
+    const resync = () => { syncPresence(channel); };
+    channel.on('presence', { event: 'sync' }, resync);
+    channel.on('presence', { event: 'join' }, resync);
+    channel.on('presence', { event: 'leave' }, resync);
+
+    channel.subscribe((status) => {
+      if (RT.channel !== channel) return;
+      if (status === 'SUBSCRIBED') {
+        RT.status = 'live';
+        pushPresence();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        RT.status = 'error';
+      } else if (status === 'CLOSED') {
+        RT.status = 'off';
+      }
+      renderMates();
+      renderPresence();
+    });
+
+    renderPresence();
+    renderMates();
+  }
+
+  function syncPresence(channel) {
+    const raw = (channel.presenceState && channel.presenceState()) || {};
+    const list = [];
+    Object.keys(raw).forEach((key) => {
+      (raw[key] || []).forEach((meta) => {
+        if (!meta || !meta.id || meta.id === RT.myId) return;
+        list.push({
+          id: meta.id,
+          name: meta.name || '익명',
+          goal: meta.goal || '',
+          avatar: meta.avatar || 'cat',
+          status: meta.status || 'idle',
+          startedAt: Number(meta.startedAt) || 0,
+          targetSec: Number(meta.targetSec) || 0,
+          elapsedSec: Number(meta.elapsedSec) || 0
+        });
+      });
+    });
+    state.realMates = list;
+    // 실제 접속자가 없을 때만 데모 메이트를 기본으로 보여준다.
+    if (!state.demoTouched) state.showDemo = list.length === 0;
+    renderMates();
+    renderPresence();
+  }
+
+  function pushPresence() {
+    if (!RT.channel || RT.status !== 'live' || !state.profile) return;
+    RT.channel.track(myPresence()).catch(() => {});
+  }
+
+  function disconnectRealtime(shouldRender = true) {
+    const channel = RT.channel;
+    const client = RT.client;
+    RT.channel = null;
+    RT.room = null;
+    RT.status = 'off';
+    state.realMates = [];
+    if (channel) {
+      try { channel.untrack(); } catch (e) {}
+      try { if (client) client.removeChannel(channel); } catch (e) {}
+    }
+    if (shouldRender) { renderMates(); renderPresence(); }
   }
 
   const STATUS_LABEL = { idle: '준비됨', running: '몰입 중', paused: '잠깐 멈춤', done: '완료' };
@@ -467,6 +621,7 @@
     }
     persistTimer();
     renderTimer();
+    pushPresence();
   }
 
   function addFive() {
@@ -477,6 +632,7 @@
     if (t.status === 'running') t.startedAt = Date.now();
     persistTimer();
     renderTimer();
+    pushPresence();
     toast('5분 더, 천천히 이어가요');
   }
 
@@ -514,6 +670,7 @@
     renderTimer();
     renderStats();
     renderHistory();
+    pushPresence();
     buzz([40, 60, 40]);
     showCert(session);
   }
@@ -601,41 +758,123 @@
     }[c]));
   }
 
-  /* ---------------- 메이트 (데모) ---------------- */
+  /* ---------------- 메이트 (실시간 + 데모) ---------------- */
+  function remoteMateView(p) {
+    const elapsed = p.status === 'running' && p.startedAt
+      ? p.elapsedSec + Math.max(0, (Date.now() - p.startedAt) / 1000)
+      : p.elapsedSec;
+    const left = p.targetSec ? Math.max(0, p.targetSec - elapsed) : 0;
+    const done = p.status === 'done' || (p.targetSec > 0 && left <= 0);
+    return {
+      live: true,
+      name: p.name,
+      avatar: p.avatar,
+      task: p.goal || '조용히 몰입 중',
+      status: done ? 'done' : p.status,
+      left,
+      elapsed,
+      targetSec: p.targetSec
+    };
+  }
+
+  function mateViews() {
+    const list = state.realMates.map(remoteMateView);
+    if (state.showDemo) list.push(...state.demoMates);
+    return list;
+  }
+
+  function mateStatusAttr(s) {
+    if (s === 'running' || s === 'focus') return 'focus';
+    if (s === 'paused' || s === 'pause') return 'pause';
+    if (s === 'done') return 'done';
+    return 'idle';
+  }
+
+  function mateStatusLabel(s) {
+    if (s === 'running' || s === 'focus') return '몰입 중';
+    if (s === 'paused' || s === 'pause') return '잠깐 쉼';
+    if (s === 'done') return '완료';
+    return '준비됨';
+  }
+
+  function mateTimeText(m) {
+    if (m.status === 'done') return '완료';
+    if (m.live && !m.targetSec) return `${Math.max(0, Math.floor(m.elapsed / 60))}분째`;
+    const left = Math.max(0, Math.round(m.left));
+    return `${left >= 60 ? `${Math.floor(left / 60)}분` : `${left}초`} 남음`;
+  }
+
   function renderMates() {
-    el.mateGrid.innerHTML = state.mates.map((m, i) => {
-      const left = Math.max(0, Math.round(m.left));
-      const timeText = m.status === 'done' ? '완료' : `${left >= 60 ? `${Math.floor(left / 60)}분` : `${left}초`} 남음`;
-      const label = m.status === 'focus' ? '몰입 중' : m.status === 'pause' ? '잠깐 쉼' : '완료';
+    const list = mateViews();
+    el.mateGrid.innerHTML = list.map((m, i) => {
+      const label = mateStatusLabel(m.status);
+      const timeText = mateTimeText(m);
       return `
-        <article class="mate ${m.status === 'done' ? 'is-done' : ''}" data-i="${i}">
+        <article class="mate${m.status === 'done' ? ' is-done' : ''}${m.live ? ' is-live' : ''}" data-i="${i}">
           <div class="mate-top">
             <img src="${AVATAR_SRC(avatarById(m.avatar).file)}" alt="" width="38" height="38" loading="lazy">
             <span class="mate-name">${escapeHtml(m.name)}</span>
+            ${m.live ? '<span class="live-badge">실시간</span>' : ''}
           </div>
           <p class="mate-task">${escapeHtml(m.task)}</p>
           <div class="mate-foot">
-            <span class="mate-status" data-state="${m.status === 'focus' ? 'focus' : m.status === 'pause' ? 'pause' : 'done'}">${label}</span>
+            <span class="mate-status" data-state="${mateStatusAttr(m.status)}">${label}</span>
             <span class="mate-time" data-i="${i}">${timeText}</span>
           </div>
         </article>`;
     }).join('');
+    el.mateCount.textContent = `${list.length}명`;
+    renderDemoNote();
+    renderPresence();
+  }
+
+  function renderDemoNote() {
+    const realN = state.realMates.length;
+    const toggle = `<button type="button" class="note-btn" id="btn-demo-toggle">${state.showDemo ? '데모 메이트 숨기기' : '데모 메이트 보기'}</button>`;
+    if (realN > 0) {
+      el.demoNote.innerHTML = `<span class="live-badge">실시간</span> 지금 <b>${realN}명</b>이 실제로 함께 몰입 중이에요 ${toggle}`;
+    } else {
+      el.demoNote.innerHTML = `<span class="demo-badge">데모</span> 친구에게 링크를 보내 같이 몰입해 보세요 · 지금은 AI 데모 메이트가 함께 있어요 ${toggle}`;
+    }
+    const btn = $('#btn-demo-toggle');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        state.demoTouched = true;
+        state.showDemo = !state.showDemo;
+        renderMates();
+      });
+    }
   }
 
   function tickMates() {
-    let changed = false;
-    state.mates.forEach((m) => {
+    const now = Date.now();
+    if (now - state.lastMateTick < 1000) return;
+    state.lastMateTick = now;
+
+    let demoFinished = false;
+    state.demoMates.forEach((m) => {
       if (m.status === 'focus') {
-        m.left = Math.max(0, m.left - 0.25);
-        if (m.left === 0) { m.status = 'done'; changed = true; }
-        const node = el.mateGrid.querySelector(`.mate-time[data-i="${state.mates.indexOf(m)}"]`);
-        if (node) {
-          const left = Math.round(m.left);
-          node.textContent = `${left >= 60 ? `${Math.floor(left / 60)}분` : `${left}초`} 남음`;
-        }
+        m.left = Math.max(0, m.left - 1);
+        if (m.left === 0) { m.status = 'done'; demoFinished = true; }
       }
     });
-    if (changed) { renderMates(); renderPresence(); }
+    if (demoFinished) { renderMates(); return; }
+    refreshMateTimes();
+  }
+
+  function refreshMateTimes() {
+    mateViews().forEach((m, i) => {
+      const card = el.mateGrid.querySelector(`.mate[data-i="${i}"]`);
+      if (!card) return;
+      const timeNode = card.querySelector('.mate-time');
+      if (timeNode) timeNode.textContent = mateTimeText(m);
+      const statusNode = card.querySelector('.mate-status');
+      if (statusNode) {
+        statusNode.dataset.state = mateStatusAttr(m.status);
+        statusNode.textContent = mateStatusLabel(m.status);
+      }
+      card.classList.toggle('is-done', m.status === 'done');
+    });
   }
 
   /* ---------------- 인증 카드 ---------------- */
@@ -725,9 +964,10 @@
     el.btnLeave.addEventListener('click', () => {
       if (!window.confirm('방에서 나갈까요? 오늘 기록은 그대로 남아요.')) return;
       const p = state.profile;
+      disconnectRealtime(false);
       store.remove(KEYS.timer);
       state.timer = null;
-      state.mates = [];
+      state.demoMates = [];
       syncUrl(null);
       showSetup({ nick: p.nick, task: p.task, target: p.target, avatar: p.avatar });
     });
@@ -768,7 +1008,13 @@
           renderTimer();
         }
         renderMates();
+        pushPresence();
       }
+    });
+
+    // 탭을 닫을 때 내 자리를 조용히 비운다
+    window.addEventListener('pagehide', () => {
+      if (RT.channel) { try { RT.channel.untrack(); } catch (e) {} }
     });
   }
 
@@ -805,7 +1051,7 @@
       el.nick.value = state.profile.nick;
       el.task.value = state.profile.task;
       el.room.value = state.profile.room;
-      enterRoom({ fresh: !state.mates.length });
+      enterRoom({ fresh: !state.demoMates.length });
     } else {
       buildAvatarGrid();
       setTarget(25);

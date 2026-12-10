@@ -1,5 +1,5 @@
-/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.1) */
-const CACHE = 'gakhalmo-v0.1.0';
+/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.2 · Supabase Realtime) */
+const CACHE = 'gakhalmo-v0.2.0';
 const SHELL = [
   './',
   'index.html',
