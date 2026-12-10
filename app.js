@@ -377,10 +377,12 @@
     const total = realN + demoN + 1;
 
     const stack = [state.profile ? state.profile.avatar : AVATARS[0].id]
-      .concat(state.realMates.map((m) => m.avatar))
-      .concat(state.showDemo ? state.demoMates.map((m) => m.avatar) : [])
-      .slice(0, 4);
+      .concat(state.realMates.map((m) => m.avatar));
+    if (RT.status !== 'live' && state.showDemo) {
+      stack.push(...state.demoMates.map((m) => m.avatar));
+    }
     el.presenceStack.innerHTML = stack
+      .slice(0, 4)
       .map((id) => `<img src="${AVATAR_SRC(avatarById(id).file)}" alt="" width="24" height="24">`)
       .join('');
 
@@ -814,7 +816,7 @@
           <div class="mate-top">
             <img src="${AVATAR_SRC(avatarById(m.avatar).file)}" alt="" width="38" height="38" loading="lazy">
             <span class="mate-name">${escapeHtml(m.name)}</span>
-            ${m.live ? '<span class="live-badge">실시간</span>' : ''}
+            ${m.live ? '<span class="live-badge">실시간</span>' : '<span class="demo-tag">데모</span>'}
           </div>
           <p class="mate-task">${escapeHtml(m.task)}</p>
           <div class="mate-foot">
