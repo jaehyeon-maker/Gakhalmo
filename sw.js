@@ -1,11 +1,11 @@
-/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.4.0 · 인증 카드 PNG·응원·5분 휴식·주간 그래프) */
-const CACHE = 'gakhalmo-v0.4.0';
+/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.4.1 · 모닥불 소리를 새 장작 녹음으로 교체) */
+const CACHE = 'gakhalmo-v0.4.1';
 const SHELL = [
   './',
   'index.html',
-  'styles.css?v=0.4.0',
-  'app.js?v=0.4.0',
-  'supabase-config.js?v=0.4.0',
+  'styles.css?v=0.4.1',
+  'app.js?v=0.4.1',
+  'supabase-config.js?v=0.4.1',
   'manifest.json',
   'assets/avatars/sm/real-cat.webp',
   'assets/avatars/sm/real-monkey.webp',
@@ -23,7 +23,7 @@ const EXTRA = ['robots.txt', 'sitemap.xml'];
 // 하나가 실패해도 설치 자체는 계속된다.
 const MEDIA = [
   'assets/sounds/rain.mp3?v=0.3.2&b=3',
-  'assets/sounds/fire.mp3?v=0.3.2&b=3',
+  'assets/sounds/fire.mp3?v=0.4.1&b=4',
   'assets/sounds/cafe.mp3?v=0.3.2&b=3'
 ];
 

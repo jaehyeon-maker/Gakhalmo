@@ -12,6 +12,7 @@
 - v0.3.1: 몰입 사운드를 **실제 녹음(퍼블릭 도메인) 앰비언스 루프**로 교체 — 34초 무이음매 루프 3종
 - v0.3.2: 빗소리·모닥불을 **잔비(잎 위 빗방울)·장작 타닥 소리**로 교체 (카페는 그대로) — 귀 피드백 반영
 - v0.4.0: **완료 인증 카드 PNG 저장**(1080×1350) · **무언의 응원(👏🔥☕)** · **방 안에서 할 일 바로 수정** · **5분 휴식 모드** · 기록 화면 **7일 주간 그래프 · 전체 누적 시간** · Supabase 자동 일시정지 방지 워크플로우
+- v0.4.1: **모닥불 사운드를 새 장작 타는 녹음으로 전면 교체** — v0.3.2 캠프파이어 대신 CC0 *Close Up Burning Fire*(R09-66)에 65Hz 하이패스 · 220Hz 몸통 · 1.9kHz 타닥임 EQ (−22.9 LUFS)
 - 라이브: <https://jaehyeon-maker.github.io/Gakhalmo/> · 방 링크는 `?room=XXXXX` 로 공유
 
 ---
@@ -127,7 +128,7 @@ python3 -m http.server 8080
 > `app.js` · `styles.css`는 그전 버전이 남을 수 있어서, `index.html`과 `sw.js`의
 > `?v=` 값을 배포할 때마다 함께 올립니다. (`sw.js`의 `CACHE` 이름도 같이)
 >
-> 사운드 파일도 같은 이유로 `?v=0.3.2&b=3` 처럼 **b 값을 따로** 붙입니다. 서비스워커가
+> 사운드 파일도 같은 이유로 `?v=0.4.1&b=4` 처럼 **b 값을 따로** 붙입니다. 서비스워커가
 > 같은 주소를 캐시 우선으로 돌려주기 때문에, `assets/sounds/`를 다시 만들면 `app.js` ·
 > `sw.js` 양쪽의 b 값을 함께 올려야 기기에 새 음원이 내려갑니다.
 
@@ -156,6 +157,15 @@ gakhalmo/
     └── icons/              # PWA 아이콘 192/512/maskable/apple-touch/favicon
 ```
 
+## v0.4.1에서 바뀐 사운드
+
+| 파일 | v0.3.2 | v0.4.1 |
+| --- | --- | --- |
+| `fire.mp3` | *Campfire at dusk* 캠프파이어 (400–1200Hz 중심 + 8kHz 위 히스) | **완전히 다른 원본** *Close Up Burning Fire* (USC Cinema / Sunset Editorial, CC0). 65Hz 아래 웅웅거림을 덜고 220Hz 장작 몸통과 1.9kHz 타닥임을 살짝 올려 따뜻하고 또렷하게. 8kHz 위 히스 거의 없음 |
+| `rain.mp3` · `cafe.mp3` | 그대로 | 그대로 (변경 없음) |
+
+새 `fire.mp3` 밴드 분포: 120–400Hz 41% · 1.2–4kHz 37% · 8kHz 이상 0.1%. 라우드니스는 빗소리·카페와 나란히 −22.9 LUFS(피크 −8.0 dBFS)로 맞췄습니다.
+
 ## v0.3.2에서 바뀐 사운드
 
 | 파일 | v0.3.1 | v0.3.2 |
@@ -165,7 +175,7 @@ gakhalmo/
 | `cafe.mp3` | 그대로 | 그대로 (변경 없음) |
 
 라우드니스는 **정적 게인**으로 맞추고 넘치는 피크만 짧은 리미터로 잡습니다. 컴프레서로 짓누르지 않아
-타닥거림·빗방울의 다이내믹이 남아 있습니다. (빗소리 −21.9 LUFS · 모닥불 −25.0 LUFS, 피크 −0.4/−1.0 dBFS)
+타닥거림·빗방울의 다이내믹이 남아 있습니다. (v0.4.1 기준: 빗소리 −21.9 · 모닥불 −22.9 · 카페 −22.8 LUFS, 피크 −0.6/−8.0/−3.2 dBFS)
 
 다시 만들 때: `assets/sounds/` 루프는 `tools/build_sounds.py` 로 재생성합니다.
 ```bash
@@ -180,10 +190,11 @@ cd tools && python3 build_sounds.py rain fire   # cafe 는 --all 로만 다시 �
 | 파일 | 원본 | 기록자 | 라이선스 |
 | --- | --- | --- | --- |
 | `rain.mp3` | *Rain in the valley full of fallen leaves* — Sirutėnai, Lithuania (radio aporee : maps) | alas23/sala | PD mark 1.0 |
-| `fire.mp3` | *Campfire at dusk* — Rolley Lake Trail, Mission, BC, Canada (radio aporee : maps) | speltier | PD mark 1.0 |
+| `fire.mp3` (v0.4.1~) | *Close Up Burning Fire* (R09-66) — USC Cinema / Sunset Editorial Collection, *Red Library: Fire* (Internet Archive) | USC Cinema / Sunset Editorial (archive.org 업로더 Jason Scott) | CC0 1.0 |
 | `cafe.mp3` | *Inside the coffee shop* — Altstadt, Munich (radio aporee : maps) | radio aporee 기여자 | PD mark 1.0 |
 
-- 원본 링크: <https://archive.org/details/aporee_66409_76780> · <https://archive.org/details/aporee_51228_58465> · <https://archive.org/details/aporee_23295_27057>
+- 원본 링크: <https://archive.org/details/aporee_66409_76780> · <https://archive.org/details/Red_Library_Fire> · <https://archive.org/details/aporee_23295_27057>
+- v0.4.1 이전 fire 원본(*Campfire at dusk*): <https://archive.org/details/aporee_51228_58465>
 - v0.3.1 에서 쓰던 원본(폭우·숲속 벽난로): <https://archive.org/details/aporee_71056_82869> · <https://archive.org/details/aporee_54707_62564>
 - 가공: 곡 구간 34초 발췌 → 하이패스/이퀄라이저 → 정적 게인(피크 리미터) → 4초 이퀄파워 크로스페이드 루프 → 48kHz 스테레오 mp3 128kbps
 - 완료 차임은 파일 없이 Web Audio 로 합성합니다.
