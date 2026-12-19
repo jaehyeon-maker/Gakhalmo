@@ -1,10 +1,12 @@
 /* ==========================================================================
-   각할모 · 무언의 몰입방 v0.3.2
+   각할모 · 무언의 몰입방 v0.4.0
    순수 바닐라 JS. 서버 없이 localStorage로만 동작하고,
    실시간 방 기능은 supabase-config.js 스켈레톤으로 분리해 두었다.
    v0.3: 몰입 사운드 · 감성 테마 4종 · 오늘의 공용 로비 · SEO
    v0.3.1: 합성음 대신 실제 녹음(퍼블릭 도메인) 앰비언스 루프로 사운드 교체
    v0.3.2: 빗소리·모닥불을 잔비(잎 위 빗방울)·장작 타닥 소리로 교체 (카페는 그대로)
+   v0.4.0: 완료 인증 카드 PNG 저장 · 무언의 응원(👏🔥☕) · 방 안에서 할 일 수정 ·
+           5분 휴식 모드 · 기록 화면 7일 주간 그래프와 전체 누적 시간
    ========================================================================== */
 (() => {
   'use strict';
@@ -35,6 +37,20 @@
 
   const SOUND_LABEL = { off: '꺼짐', rain: '🌧️ 빗소리', fire: '🔥 모닥불', cafe: '☕ 카페' };
 
+  // v0.4: 무언의 응원 — 메이트 카드에서 1-tap 으로 보내는 조용한 리액션
+  const CHEERS = ['👏', '🔥', '☕'];
+  const CHEER_COOLDOWN_MS = 2500;
+  const BREAK_SEC = 300;
+
+  // 완료 인증 카드(1080×1350 PNG)를 그릴 때 쓰는 테마별 팔레트 — styles.css의 CSS 변수와 같은 값
+  const CERT_FONT = '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
+  const CERT_PALETTES = {
+    midnight: { bg: '#080c14', bgSoft: '#121c2e', ink: '#e9eef7', ink2: '#9aa8bc', ink3: '#6d7b91', moss: '#8fe3c2', mossInk: '#06231b', glow1: 'rgba(120,190,255,0.20)', glow2: 'rgba(255,200,130,0.12)', cardFill: 'rgba(255,255,255,0.05)', line: 'rgba(255,255,255,0.15)', mossSoft: 'rgba(143,227,194,0.12)', grain: 'rgba(230,240,255,1)' },
+    cozy:     { bg: '#f7f1e6', bgSoft: '#f0e6d6', ink: '#3a2e22', ink2: '#6e5f4d', ink3: '#9a8a75', moss: '#4f6b45', mossInk: '#fffdf8', glow1: 'rgba(196,154,92,0.26)', glow2: 'rgba(120,150,110,0.18)', cardFill: 'rgba(255,253,248,0.72)', line: 'rgba(74,56,38,0.16)', mossSoft: 'rgba(79,107,69,0.12)', grain: 'rgba(120,94,60,1)' },
+    forest:   { bg: '#06110d', bgSoft: '#0d2119', ink: '#e3f2ea', ink2: '#94afa1', ink3: '#647e71', moss: '#9be8b0', mossInk: '#05200f', glow1: 'rgba(90,210,150,0.20)', glow2: 'rgba(70,130,200,0.14)', cardFill: 'rgba(190,255,220,0.05)', line: 'rgba(200,255,225,0.15)', mossSoft: 'rgba(155,232,176,0.12)', grain: 'rgba(200,255,225,1)' },
+    fire:     { bg: '#150e0a', bgSoft: '#2a1509', ink: '#f8ede2', ink2: '#c0a692', ink3: '#8e7663', moss: '#ffb27a', mossInk: '#2a1004', glow1: 'rgba(255,140,60,0.24)', glow2: 'rgba(255,90,40,0.16)', cardFill: 'rgba(255,220,190,0.05)', line: 'rgba(255,220,190,0.15)', mossSoft: 'rgba(255,178,122,0.14)', grain: 'rgba(255,210,160,1)' }
+  };
+
   const KEYS = {
     profile: 'gakhalmo.profile',
     sessions: 'gakhalmo.sessions',
@@ -49,6 +65,7 @@
     { name: '코딩하는 밤', avatar: 'alien', task: '리액트 강의 1강 듣기', target: 25, left: 12 * 60, status: 'focus' },
     { name: '느린 러너', avatar: 'bunny', task: '트레드밀 3km',        target: 25, left: 18 * 60, status: 'pause' }
   ];
+  const freshDemoMates = () => DEMO_MATES.map((m, i) => ({ ...m, id: `demo_${i}`, live: false }));
 
   /* ---------------- 저장소 ---------------- */
   const store = {
@@ -86,7 +103,8 @@
     view: 'setup',
     mode: 'lobby',      // 'lobby' | 'private'
     lastTickSecond: null,
-    lastMateTick: 0
+    lastMateTick: 0,
+    cheerAt: {}         // 응원 쿨다운: 대상 id → 마지막으로 보낸 시각(ms)
   };
 
   /* ---------------- 실시간 연결 상태 ---------------- */
@@ -135,6 +153,10 @@
     el.meAvatar = $('#me-avatar');
     el.meNick = $('#me-nick');
     el.meTask = $('#me-task');
+    el.meTaskRow = $('#me-task-row');
+    el.btnTaskEdit = $('#btn-task-edit');
+    el.meTaskInput = $('#me-task-input');
+    el.cheerGet = $('#cheer-get');
     el.meStatus = $('#me-status');
     el.timer = $('.timer');
     el.ring = $('#ring-progress');
@@ -143,6 +165,7 @@
     el.btnStart = $('#btn-start');
     el.btnAdd = $('#btn-add');
     el.btnDone = $('#btn-done');
+    el.btnBreak = $('#btn-break');
     el.deskFoot = $('#desk-foot');
 
     el.mateGrid = $('#mate-grid');
@@ -162,6 +185,10 @@
     el.tabRoom = $('#tab-room');
     el.tabRecords = $('#tab-records');
     el.btnBackRoom = $('#btn-back-room');
+    el.weekChart = $('#week-chart');
+    el.weekSum = $('#week-sum');
+    el.weekAvg = $('#week-avg');
+    el.statTotal = $('#stat-total');
 
     el.certSheet = $('#cert-sheet');
     el.certAvatar = $('#cert-avatar');
@@ -169,6 +196,8 @@
     el.certTask = $('#cert-task');
     el.certMeta = $('#cert-meta');
     el.btnShare = $('#btn-share');
+    el.btnSaveImage = $('#btn-save-image');
+    el.btnCertBreak = $('#btn-cert-break');
     el.btnCertClose = $('#btn-cert-close');
     el.toast = $('#toast');
   }
@@ -708,21 +737,24 @@
     el.btnCopy.setAttribute('aria-label', el.btnCopy.title);
     el.meNick.textContent = p.nick;
     el.meTask.textContent = p.task;
+    if (el.meTaskRow) el.meTaskRow.hidden = false;
+    if (el.meTaskInput) { el.meTaskInput.hidden = true; el.meTaskInput.value = p.task; }
     el.meAvatar.src = AVATAR_SRC(avatarById(p.avatar).file);
 
     if (!state.timer) {
       state.timer = {
         status: 'idle',
+        mode: 'focus',
         targetSec: p.target * 60,
         elapsed: 0,
         startedAt: 0
       };
     }
     if (!state.demoMates.length) {
-      state.demoMates = DEMO_MATES.map((m) => ({ ...m }));
+      state.demoMates = freshDemoMates();
     }
     if (opts.fresh) {
-      state.demoMates = DEMO_MATES.map((m) => ({ ...m }));
+      state.demoMates = freshDemoMates();
       if (!state.demoTouched) state.showDemo = true;
     }
 
@@ -787,7 +819,8 @@
       name: p ? p.nick : '',
       goal: p ? p.task : '',
       avatar: p ? p.avatar : 'cat',
-      status: t ? t.status : 'idle',
+      // 휴식 중에는 'break' 로 알려 메이트 카드에 '5분 쉼' 이 뜨게 한다
+      status: t ? (t.mode === 'break' ? (t.status === 'running' ? 'break' : 'paused') : t.status) : 'idle',
       startedAt: t && t.status === 'running' ? t.startedAt : 0,
       targetSec: t ? t.targetSec : 0,
       elapsedSec: Math.round(t ? t.elapsed : 0)
@@ -823,6 +856,12 @@
     channel.on('presence', { event: 'sync' }, resync);
     channel.on('presence', { event: 'join' }, resync);
     channel.on('presence', { event: 'leave' }, resync);
+
+    // v0.4: 무언의 응원 — 같은 채널의 broadcast('cheer')로 조용히 전한다
+    channel.on('broadcast', { event: 'cheer' }, (msg) => {
+      const payload = (msg && msg.payload) || msg || {};
+      if (payload.to && payload.to === RT.myId) receiveCheer(payload);
+    });
 
     channel.subscribe((status) => {
       if (RT.channel !== channel) return;
@@ -910,11 +949,19 @@
     const remaining = timerRemaining(t);
     const display = t.targetSec ? remaining : timerElapsed(t);
 
+    const isBreak = t.mode === 'break';
+
     el.time.textContent = fmtClock(display);
-    el.meStatus.textContent = STATUS_LABEL[t.status] || '준비됨';
-    el.meStatus.dataset.state = STATUS_ATTR[t.status] || 'idle';
-    el.timer.classList.toggle('is-free', !t.targetSec);
-    el.timer.classList.toggle('is-pause', t.status === 'paused');
+    if (isBreak) {
+      el.meStatus.textContent = t.status === 'running' ? '휴식 중' : t.status === 'paused' ? '휴식 멈춤' : '휴식';
+      el.meStatus.dataset.state = t.status === 'running' ? 'pause' : 'idle';
+    } else {
+      el.meStatus.textContent = STATUS_LABEL[t.status] || '준비됨';
+      el.meStatus.dataset.state = STATUS_ATTR[t.status] || 'idle';
+    }
+    el.timer.classList.toggle('is-free', !t.targetSec && !isBreak);
+    el.timer.classList.toggle('is-pause', t.status === 'paused' && !isBreak);
+    el.timer.classList.toggle('is-break', isBreak);
 
     if (t.targetSec) {
       el.ring.style.strokeDashoffset = String(RING_C * (1 - timerRatio(t)));
@@ -924,18 +971,27 @@
 
     if (t.status === 'running') {
       el.btnStart.textContent = '일시정지';
-      el.timerLabel.textContent = t.targetSec ? '몰입 중' : '자유 몰입 중';
-      el.deskFoot.textContent = '말하지 않아도 괜찮아요. 지금 이 시간은 내 것이에요.';
+      el.timerLabel.textContent = isBreak ? '5분 휴식 중' : (t.targetSec ? '몰입 중' : '자유 몰입 중');
+      el.deskFoot.textContent = isBreak
+        ? '잠깐 숨 고르는 시간이에요. 물 한 잔 마셔요.'
+        : '말하지 않아도 괜찮아요. 지금 이 시간은 내 것이에요.';
     } else if (t.status === 'paused') {
       el.btnStart.textContent = '이어서';
-      el.timerLabel.textContent = '잠깐 멈춤';
-      el.deskFoot.textContent = '숨 한 번 고르고 다시 이어가요.';
+      el.timerLabel.textContent = isBreak ? '휴식 잠깐 멈춤' : '잠깐 멈춤';
+      el.deskFoot.textContent = isBreak
+        ? '쉬는 것도 몰입의 일부예요. 이어서 쉬어요.'
+        : '숨 한 번 고르고 다시 이어가요.';
     } else {
       el.btnStart.textContent = t.elapsed > 0 ? '이어서' : '몰입 시작';
       el.timerLabel.textContent = t.targetSec ? '몰입 준비' : '자유 몰입';
       el.deskFoot.textContent = '말하지 않아도 괜찮아요. 타이머만 켜 두세요.';
     }
-    el.btnAdd.hidden = !t.targetSec;
+    el.btnAdd.hidden = !t.targetSec || isBreak;
+    if (el.btnDone) el.btnDone.textContent = isBreak ? '휴식 끝' : '완료';
+    if (el.btnBreak) {
+      el.btnBreak.textContent = isBreak ? '☕ 휴식 그만두기' : '☕ 5분 쉬기';
+      el.btnBreak.classList.toggle('is-break', isBreak);
+    }
     document.title = t.status === 'running'
       ? `${fmtClock(display)} · 각할모`
       : '각할모 · 무언의 몰입방';
@@ -954,7 +1010,8 @@
       const t = state.timer;
       if (t.status === 'running') {
         if (t.targetSec && timerElapsed(t) >= t.targetSec) {
-          finishSession({ auto: true });
+          if (t.mode === 'break') endBreak(true);
+          else finishSession({ auto: true });
           return;
         }
         const sec = Math.floor(timerRemaining(t));
@@ -992,7 +1049,7 @@
 
   function addFive() {
     const t = state.timer;
-    if (!t || !t.targetSec) return;
+    if (!t || !t.targetSec || t.mode === 'break') return;
     if (t.status === 'running') t.elapsed = timerElapsed(t);
     t.targetSec += 300;
     if (t.status === 'running') t.startedAt = Date.now();
@@ -1005,6 +1062,8 @@
   function finishSession(opts = {}) {
     const t = state.timer;
     if (!t) return;
+    // 휴식 타이머는 몰입 기록에 남기지 않고 조용히 끝낸다
+    if (t.mode === 'break') { endBreak(timerElapsed(t) >= BREAK_SEC); return; }
     const elapsed = timerElapsed(t);
     const minutes = t.targetSec
       ? Math.max(1, Math.round(Math.min(elapsed, t.targetSec) / 60))
@@ -1045,9 +1104,67 @@
 
   function resetAll() {
     const p = state.profile;
-    state.timer = { status: 'idle', targetSec: p.target * 60, elapsed: 0, startedAt: 0 };
+    state.timer = { status: 'idle', mode: 'focus', targetSec: p.target * 60, elapsed: 0, startedAt: 0 };
     persistTimer();
     renderTimer();
+  }
+
+  /* ---------------- v0.4: 방 안에서 할 일 바로 수정 ---------------- */
+  function startTaskEdit() {
+    const p = state.profile;
+    if (!p) return;
+    el.meTaskRow.hidden = true;
+    el.meTaskInput.hidden = false;
+    el.meTaskInput.value = p.task;
+    el.meTaskInput.focus();
+    try { el.meTaskInput.select(); } catch (e) {}
+  }
+
+  function endTaskEdit(save) {
+    if (!el.meTaskInput || el.meTaskInput.hidden) return;
+    el.meTaskInput.hidden = true;
+    el.meTaskRow.hidden = false;
+    if (save === false || !state.profile) return;
+    const next = el.meTaskInput.value.trim().slice(0, 40);
+    if (!next) { toast('할 일은 비워 둘 수 없어요'); return; }
+    if (next === state.profile.task) return;
+    state.profile.task = next;
+    store.set(KEYS.profile, state.profile);
+    el.meTask.textContent = next;
+    el.meTaskInput.value = next;
+    pushPresence();          // 방 사람들에게 바뀐 할 일을 바로 알린다
+    toast('오늘 할 일을 바꿨어요');
+  }
+
+  /* ---------------- v0.4: 5분 휴식 모드 ---------------- */
+  function startBreak() {
+    if (!state.profile) return;
+    Sound.unlock();
+    state.timer = { status: 'running', mode: 'break', targetSec: BREAK_SEC, elapsed: 0, startedAt: Date.now() };
+    state.lastTickSecond = null;
+    persistTimer();
+    renderTimer();
+    pushPresence();
+    buzz(12);
+    toast('☕ 5분 쉬기 시작 · 숨 한 번 고르고 올게요');
+  }
+
+  function endBreak(completed) {
+    if (!state.timer || state.timer.mode !== 'break') return;
+    const p = state.profile;
+    state.timer = { status: 'idle', mode: 'focus', targetSec: (p ? p.target : 25) * 60, elapsed: 0, startedAt: 0 };
+    state.lastTickSecond = null;
+    persistTimer();
+    renderTimer();
+    pushPresence();
+    if (completed) {
+      Sound.unlock();
+      Sound.chime();
+      buzz([30, 50, 30]);
+      toast('☕ 5분 휴식 끝! 다시 몰입해 볼까요?');
+    } else {
+      toast('휴식을 마쳤어요');
+    }
   }
 
   /* ---------------- 3. 기록 ---------------- */
@@ -1079,8 +1196,63 @@
     el.statsCount.textContent = state.sessions.length;
   }
 
+  /* ---------------- v0.4: 7일 주간 그래프 · 전체 누적 시간 ---------------- */
+  function formatTotal(minutes) {
+    const m = Math.max(0, Math.round(minutes || 0));
+    if (m < 60) return `${m}분`;
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return r ? `${h}시간 ${r}분` : `${h}시간`;
+  }
+
+  function lastSevenDays() {
+    const now = new Date();
+    const out = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      out.push({ key: dateKey(d), date: d });
+    }
+    return out;
+  }
+
+  function renderWeek() {
+    if (!el.weekChart) return;
+    const days = lastSevenDays();
+    const totals = {};
+    let all = 0;
+    state.sessions.forEach((s) => {
+      const m = s.minutes || 0;
+      all += m;
+      totals[s.date] = (totals[s.date] || 0) + m;
+    });
+    const values = days.map((d) => totals[d.key] || 0);
+    const weekSum = values.reduce((a, b) => a + b, 0);
+    const max = Math.max(25, ...values);
+    const todayKey = dateKey();
+    const WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+    el.weekChart.innerHTML = days.map((d, i) => {
+      const v = values[i];
+      const pct = v > 0 ? Math.max(10, Math.round((v / max) * 100)) : 0;
+      const isToday = d.key === todayKey;
+      const label = `${d.date.getMonth() + 1}월 ${d.date.getDate()}일 (${WD[d.date.getDay()]}) ${v}분`;
+      return `
+        <div class="week-col${isToday ? ' is-today' : ''}${v === 0 ? ' is-zero' : ''}" title="${label}">
+          <span class="week-val">${v > 0 ? v : ''}</span>
+          <div class="week-bar-wrap"><div class="week-bar" style="height:${pct}%"></div></div>
+          <span class="week-day">${isToday ? '오늘' : WD[d.date.getDay()]}</span>
+        </div>`;
+    }).join('');
+
+    el.weekChart.setAttribute('aria-label', `최근 7일 일별 몰입 시간: ${days.map((d, i) => `${d.date.getMonth() + 1}월 ${d.date.getDate()}일 ${values[i]}분`).join(', ')}`);
+    if (el.weekSum) el.weekSum.textContent = `7일 합계 ${formatTotal(weekSum)}`;
+    if (el.weekAvg) el.weekAvg.textContent = `하루 평균 ${Math.round(weekSum / 7)}분`;
+    if (el.statTotal) el.statTotal.textContent = formatTotal(all);
+  }
+
   function renderHistory() {
     renderStats();
+    renderWeek();
     if (!state.sessions.length) {
       el.history.innerHTML = `
         <div class="empty">
@@ -1135,6 +1307,7 @@
     const done = p.status === 'done' || (p.targetSec > 0 && left <= 0);
     return {
       live: true,
+      id: p.id,
       name: p.name,
       avatar: p.avatar,
       task: p.goal || '조용히 몰입 중',
@@ -1153,13 +1326,14 @@
 
   function mateStatusAttr(s) {
     if (s === 'running' || s === 'focus') return 'focus';
-    if (s === 'paused' || s === 'pause') return 'pause';
+    if (s === 'paused' || s === 'pause' || s === 'break') return 'pause';
     if (s === 'done') return 'done';
     return 'idle';
   }
 
   function mateStatusLabel(s) {
     if (s === 'running' || s === 'focus') return '몰입 중';
+    if (s === 'break') return '5분 쉼';
     if (s === 'paused' || s === 'pause') return '잠깐 쉼';
     if (s === 'done') return '완료';
     return '준비됨';
@@ -1178,7 +1352,7 @@
       const label = mateStatusLabel(m.status);
       const timeText = mateTimeText(m);
       return `
-        <article class="mate${m.status === 'done' ? ' is-done' : ''}${m.live ? ' is-live' : ''}" data-i="${i}">
+        <article class="mate${m.status === 'done' ? ' is-done' : ''}${m.live ? ' is-live' : ''}" data-i="${i}" data-id="${escapeHtml(m.id || '')}">
           <div class="mate-top">
             <img src="${AVATAR_SRC(avatarById(m.avatar).file)}" alt="" width="38" height="38" loading="lazy">
             <span class="mate-name">${escapeHtml(m.name)}</span>
@@ -1188,6 +1362,9 @@
           <div class="mate-foot">
             <span class="mate-status" data-state="${mateStatusAttr(m.status)}">${label}</span>
             <span class="mate-time" data-i="${i}">${timeText}</span>
+          </div>
+          <div class="mate-cheers" role="group" aria-label="${escapeHtml(m.name)}에게 조용히 응원 보내기">
+            ${CHEERS.map((c) => `<button type="button" class="cheer-btn" data-cheer="${c}" data-i="${i}" title="조용히 응원 보내기" aria-label="${escapeHtml(m.name)}에게 ${c} 응원 보내기">${c}</button>`).join('')}
           </div>
         </article>`;
     }).join('');
@@ -1245,6 +1422,72 @@
     });
   }
 
+  /* ---------------- v0.4: 무언의 응원 (조용한 1-tap 리액션) ----------------
+     메이트 카드의 👏 / 🔥 / ☕ 를 누르면 같은 Realtime 채널의 broadcast
+     'cheer' 이벤트로 대상을 지정해 보낸다. 받은 사람에게만 조용히 배지와
+     토스트가 잠깐 뜨고, 데모 메이트는 기기 안에서만 로컬 피드백을 준다.
+     ------------------------------------------------------------------ */
+  let cheerBadgeTimer = null;
+
+  function sendCheer(m, emoji) {
+    if (!m || !state.profile) return;
+    const icon = CHEERS.indexOf(emoji) >= 0 ? emoji : CHEERS[0];
+    const key = m.id || m.name;
+    const now = Date.now();
+    if (now - (state.cheerAt[key] || 0) < CHEER_COOLDOWN_MS) {
+      toast('잠깐, 조금 있다가 또 응원할 수 있어요');
+      return;
+    }
+    state.cheerAt[key] = now;
+
+    if (m.live) {
+      if (!RT.channel || RT.status !== 'live') {
+        toast('실시간 연결이 끊겨 응원을 보내지 못했어요');
+        return;
+      }
+      try {
+        const sent = RT.channel.send({
+          type: 'broadcast',
+          event: 'cheer',
+          payload: { to: m.id, from: RT.myId, fromName: state.profile.nick, emoji: icon }
+        });
+        if (sent && sent.catch) sent.catch(() => {});
+      } catch (e) { /* 전송 실패해도 아래 로컬 피드백은 그대로 */ }
+      toast(`${icon} ${m.name}님에게 조용히 응원을 보냈어요`);
+    } else {
+      toast(`${icon} ${m.name}님에게 조용히 응원을 보냈어요 (데모)`);
+    }
+    buzz(8);
+    flashCheer(m, icon);
+  }
+
+  function flashCheer(m, emoji) {
+    const cards = $$('.mate', el.mateGrid);
+    const card = cards.find((c) => c.dataset.id && c.dataset.id === String(m.id || ''));
+    if (!card) return;
+    const pop = document.createElement('span');
+    pop.className = 'cheer-pop';
+    pop.setAttribute('aria-hidden', 'true');
+    pop.textContent = emoji;
+    card.appendChild(pop);
+    setTimeout(() => { if (pop.parentNode) pop.parentNode.removeChild(pop); }, 1000);
+  }
+
+  function receiveCheer(payload) {
+    const icon = CHEERS.indexOf(payload.emoji) >= 0 ? payload.emoji : CHEERS[0];
+    const from = String(payload.fromName || '함께 몰입 중인 메이트').slice(0, 12);
+    toast(`${icon} ${from}님이 조용히 응원을 보냈어요`);
+    buzz(20);
+    if (!el.cheerGet) return;
+    el.cheerGet.textContent = `${icon} 응원 받았어요!`;
+    el.cheerGet.hidden = false;
+    el.cheerGet.classList.remove('pop');
+    void el.cheerGet.offsetWidth;   // 애니메이션 재시작
+    el.cheerGet.classList.add('pop');
+    clearTimeout(cheerBadgeTimer);
+    cheerBadgeTimer = setTimeout(() => { el.cheerGet.hidden = true; }, 4200);
+  }
+
   /* ---------------- 인증 카드 ---------------- */
   let lastCertSession = null;
   function showCert(session) {
@@ -1273,6 +1516,247 @@
       '',
       '결과보다 과정을 남기는 중 — 각할모(무언의 몰입방)'
     ].join('\n');
+  }
+
+  /* ---------------- v0.4: 완료 인증 카드 → PNG(1080×1350) 저장 ---------------- */
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth, maxLines) {
+    const str = String(text || '').trim();
+    if (!str) return [''];
+    const lines = [];
+    let line = '';
+    let overflow = false;
+    for (let i = 0; i < str.length; i += 1) {
+      const ch = str[i];
+      const test = line + ch;
+      if (line && ctx.measureText(test).width > maxWidth) {
+        lines.push(line.trim());
+        line = ch === ' ' ? '' : ch;
+        if (lines.length >= maxLines) { overflow = true; break; }
+      } else {
+        line = test;
+      }
+    }
+    if (!overflow && line.trim()) lines.push(line.trim());
+    if (overflow && lines.length) {
+      let last = lines[lines.length - 1];
+      while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+      lines[lines.length - 1] = `${last}…`;
+    }
+    return lines.slice(0, maxLines);
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('image load failed'));
+      img.src = src;
+    });
+  }
+
+  function drawCertCard(ctx, W, H, pal, theme, img, session) {
+    // 1) 배경 — 지금 선택된 테마의 색 그라디언트 + 글로우 블롭
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, pal.bg);
+    bg.addColorStop(1, pal.bgSoft);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const glow = (cx, cy, r, color) => {
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    };
+    glow(W * 0.14, H * 0.06, W * 0.8, pal.glow1);
+    glow(W * 0.92, H * 0.9, W * 0.75, pal.glow2);
+
+    // 2) 실물 질감 — 테마 색의 미세 입자 (고정 시드라 매번 같은 결)
+    let seed = 20261219;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    ctx.save();
+    for (let i = 0; i < 90; i += 1) {
+      ctx.globalAlpha = 0.08 + rnd() * 0.16;
+      ctx.fillStyle = pal.grain;
+      ctx.beginPath();
+      ctx.arc(rnd() * W, rnd() * H, 1.2 + rnd() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 3) 카드 프레임
+    const M = 70;
+    roundRectPath(ctx, M, M, W - M * 2, H - M * 2, 64);
+    ctx.fillStyle = pal.cardFill;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = pal.line;
+    ctx.stroke();
+
+    // 4) 상단 브랜드 — 각 마크 + 이름
+    const brandY = 152;
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 38px ${CERT_FONT}`;
+    const brandText = '각할모 · 무언의 몰입방';
+    const brandW = ctx.measureText(brandText).width;
+    const markSize = 66;
+    const gap = 20;
+    const startX = (W - (markSize + gap + brandW)) / 2;
+    roundRectPath(ctx, startX, brandY - markSize / 2, markSize, markSize, 18);
+    ctx.fillStyle = pal.moss;
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = pal.mossInk;
+    ctx.font = `800 36px ${CERT_FONT}`;
+    ctx.fillText('각', startX + markSize / 2, brandY + 2);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.ink;
+    ctx.font = `800 38px ${CERT_FONT}`;
+    ctx.fillText(brandText, startX + markSize + gap, brandY + 2);
+
+    // 5) 아바타 — 실물 질감 캐릭터 원본을 원형으로
+    const cx = W / 2;
+    const cy = 445;
+    const R = 145;
+    glow(cx, cy, R * 2.2, pal.mossSoft);
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 16, 0, Math.PI * 2);
+    ctx.fillStyle = pal.mossSoft;
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = pal.moss;
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+    const scale = Math.max((R * 2) / img.width, (R * 2) / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
+    ctx.restore();
+
+    // 6) 몰입 시간(분)
+    const num = String(session.minutes);
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `800 220px ${CERT_FONT}`;
+    const numW = ctx.measureText(num).width;
+    ctx.font = `800 66px ${CERT_FONT}`;
+    const unitW = ctx.measureText('분').width;
+    const unitGap = 14;
+    const nx = (W - (numW + unitGap + unitW)) / 2;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.ink;
+    ctx.font = `800 220px ${CERT_FONT}`;
+    ctx.fillText(num, nx, 800);
+    ctx.fillStyle = pal.ink2;
+    ctx.font = `800 66px ${CERT_FONT}`;
+    ctx.fillText('분', nx + numW + unitGap, 790);
+
+    // 7) 오늘 할 일 (최대 2줄, 넘치면 말줄임)
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = pal.ink;
+    ctx.font = `700 54px ${CERT_FONT}`;
+    const lines = wrapCanvasText(ctx, session.task || '오늘의 몰입', W - 250, 2);
+    let ty = 888;
+    lines.forEach((lineText) => {
+      ctx.fillText(lineText, W / 2, ty);
+      ty += 70;
+    });
+
+    // 8) 날짜 · 방
+    const d = new Date(session.at);
+    const metaY = ty + 8;
+    ctx.font = `600 32px ${CERT_FONT}`;
+    ctx.fillStyle = pal.ink3;
+    ctx.fillText(`${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. · ${roomLabel(session.room)}`, W / 2, metaY);
+
+    // 9) 점선 구분선 + 한 줄 문구
+    const divY = metaY + 48;
+    ctx.save();
+    ctx.strokeStyle = pal.line;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 12]);
+    ctx.beginPath();
+    ctx.moveTo(190, divY);
+    ctx.lineTo(W - 190, divY);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = `600 32px ${CERT_FONT}`;
+    ctx.fillStyle = pal.ink2;
+    ctx.fillText('"결과보다 과정을 남기는 중"', W / 2, divY + 52);
+
+    // 10) 워터마크 — 각할모 + 지금 테마
+    ctx.font = `800 46px ${CERT_FONT}`;
+    ctx.fillStyle = pal.moss;
+    ctx.fillText('각할모', W / 2, H - 158);
+    ctx.font = `600 26px ${CERT_FONT}`;
+    ctx.fillStyle = pal.ink3;
+    ctx.fillText(`${theme.emoji} ${theme.name}`, W / 2, H - 110);
+  }
+
+  function buildCertCard(session) {
+    const W = 1080;
+    const H = 1350;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return Promise.reject(new Error('no canvas'));
+    const themeKey = document.documentElement.getAttribute('data-theme');
+    const theme = THEMES[themeKey] || THEMES.midnight;
+    const pal = CERT_PALETTES[themeKey] || CERT_PALETTES.midnight;
+    const av = avatarById(session.avatar);
+    return loadImage(AVATAR_SRC(av.file, false))
+      .catch(() => loadImage(AVATAR_SRC(av.file, true)))
+      .then((img) => {
+        drawCertCard(ctx, W, H, pal, theme, img, session);
+        return new Promise((resolve, reject) => {
+          canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('toBlob failed'))), 'image/png');
+        });
+      });
+  }
+
+  async function saveCertImage() {
+    if (!lastCertSession) return;
+    const btn = el.btnSaveImage;
+    const prevLabel = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '카드 만드는 중…'; }
+    try {
+      const blob = await buildCertCard(lastCertSession);
+      const url = URL.createObjectURL(blob);
+      const d = new Date(lastCertSession.at);
+      const filename = `gakhalmo-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.png`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 5000);
+      toast(`인증 카드 이미지를 저장했어요 · ${filename}`);
+    } catch (e) {
+      toast('이미지 저장에 실패했어요. 잠시 뒤 다시 눌러 주세요');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prevLabel; }
+    }
   }
 
   /* ---------------- 화면 전환 ---------------- */
@@ -1345,6 +1829,8 @@
       store.remove(KEYS.timer);
       state.timer = null;
       state.demoMates = [];
+      state.cheerAt = {};
+      if (el.cheerGet) el.cheerGet.hidden = true;
       syncUrl(null);
       showSetup({
         nick: p.nick,
@@ -1359,6 +1845,30 @@
     el.btnStart.addEventListener('click', toggleTimer);
     el.btnAdd.addEventListener('click', addFive);
     el.btnDone.addEventListener('click', () => finishSession());
+
+    // v0.4: 방 안에서 할 일 바로 수정
+    if (el.btnTaskEdit) el.btnTaskEdit.addEventListener('click', startTaskEdit);
+    if (el.meTaskInput) {
+      el.meTaskInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); endTaskEdit(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); endTaskEdit(false); }
+      });
+      el.meTaskInput.addEventListener('blur', () => endTaskEdit(true));
+    }
+
+    // v0.4: 5분 휴식 모드
+    if (el.btnBreak) el.btnBreak.addEventListener('click', () => {
+      if (state.timer && state.timer.mode === 'break') endBreak(timerElapsed(state.timer) >= BREAK_SEC);
+      else startBreak();
+    });
+
+    // v0.4: 메이트 카드의 조용한 응원 버튼 (이벤트 위임)
+    el.mateGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('.cheer-btn');
+      if (!btn) return;
+      const m = mateViews()[Number(btn.dataset.i)];
+      if (m) sendCheer(m, btn.dataset.cheer);
+    });
 
     // 몰입 사운드
     el.soundChips.addEventListener('click', (e) => {
@@ -1404,6 +1914,8 @@
       toast(ok ? '공유 문구를 복사했어요' : '복사가 막혔어요');
     });
     el.btnCertClose.addEventListener('click', () => closeCert(true));
+    if (el.btnSaveImage) el.btnSaveImage.addEventListener('click', saveCertImage);
+    if (el.btnCertBreak) el.btnCertBreak.addEventListener('click', () => { closeCert(false); startBreak(); });
     $$('[data-close]', el.certSheet).forEach((n) => n.addEventListener('click', () => closeCert(false)));
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !el.certSheet.hidden) closeCert(false);
@@ -1414,7 +1926,8 @@
       if (!document.hidden) {
         if (state.timer && state.timer.status === 'running' && state.timer.targetSec
             && timerElapsed() >= state.timer.targetSec) {
-          finishSession({ auto: true });
+          if (state.timer.mode === 'break') endBreak(true);
+          else finishSession({ auto: true });
         } else {
           renderTimer();
         }
@@ -1435,11 +1948,12 @@
     state.sessions = store.get(KEYS.sessions, []) || [];
     state.profile = store.get(KEYS.profile, null);
     state.timer = store.get(KEYS.timer, null);
+    if (state.timer && !state.timer.mode) state.timer.mode = 'focus';
 
     // 앱을 닫아 둔 채 몇 시간이 지난 타이머는 자동 완료시키지 않고 조용히 초기화한다.
     if (state.timer && state.timer.status === 'running' && state.timer.startedAt
         && Date.now() - state.timer.startedAt > 3 * 60 * 60 * 1000) {
-      state.timer = { status: 'idle', targetSec: state.timer.targetSec || 0, elapsed: 0, startedAt: 0 };
+      state.timer = { status: 'idle', mode: 'focus', targetSec: state.timer.targetSec || 0, elapsed: 0, startedAt: 0 };
       store.set(KEYS.timer, state.timer);
     }
     initTheme();

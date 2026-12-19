@@ -1,5 +1,5 @@
 /* ==========================================================================
-   각할모 · 무언의 몰입방 v0.3
+   각할모 · 무언의 몰입방 v0.4
    모바일 세로 우선 / 감성 테마 4종 / 순수 CSS
    ========================================================================== */
 
@@ -1220,6 +1220,217 @@ html[data-theme="cozy"] .mood.is-active { box-shadow: 0 4px 12px -8px rgba(90, 7
   box-shadow: 0 16px 32px -18px rgba(0, 0, 0, 0.6);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- v0.4: 할 일 바로 수정 ---------- */
+.desk-task-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.desk-task-row #me-task { min-width: 0; flex: 0 1 auto; }
+.task-edit {
+  width: 26px; height: 26px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.12s ease, background 0.18s ease;
+}
+.task-edit:active { transform: scale(0.9); }
+.task-edit:hover { border-color: var(--line-strong); }
+.task-edit svg {
+  width: 13px; height: 13px;
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.task-input {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--moss);
+  border-radius: 10px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  padding: 7px 10px;
+  outline: none;
+}
+.task-input::placeholder { color: var(--ink-3); }
+
+/* ---------- v0.4: 5분 휴식 모드 ---------- */
+.break-row { display: flex; margin-top: 8px; }
+.break-btn {
+  flex: 1;
+  padding: 11px 14px;
+  font-size: 13.5px;
+  border-radius: 13px;
+}
+.break-btn.is-break {
+  border-color: var(--amber);
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+}
+.timer.is-break .ring-progress { stroke: var(--amber); }
+.timer.is-break .time { color: var(--amber); }
+.timer.is-break .timer-label { color: var(--amber); }
+
+/* ---------- v0.4: 받은 응원 배지 ---------- */
+.cheer-get {
+  flex: none;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--moss-soft);
+  color: var(--moss);
+  white-space: nowrap;
+}
+.cheer-get.pop { animation: cheerPop 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes cheerPop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* ---------- v0.4: 메이트 응원 버튼 ---------- */
+.mate-cheers { display: flex; gap: 4px; }
+.cheer-btn {
+  flex: 1;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: 10px;
+  padding: 4px 0 3px;
+  font-size: 13px;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.cheer-btn:hover { border-color: var(--line-strong); }
+.cheer-btn:active { transform: scale(0.88); }
+.cheer-pop {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  font-size: 22px;
+  line-height: 1;
+  pointer-events: none;
+  animation: cheerFly 0.95s ease-out forwards;
+}
+@keyframes cheerFly {
+  0% { opacity: 0; transform: translateY(8px) scale(0.7); }
+  30% { opacity: 1; transform: translateY(-4px) scale(1.15); }
+  100% { opacity: 0; transform: translateY(-34px) scale(1); }
+}
+
+/* ---------- v0.4: 인증 시트 버튼 2열 ---------- */
+.sheet-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.sheet-two .btn { padding: 13px 10px; font-size: 14px; }
+
+/* ---------- v0.4: 기록 - 주간 몰입 그래프 ---------- */
+.week { margin: 0 0 16px; padding: 16px 16px 12px; }
+.week-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.week-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--moss);
+  margin-bottom: 3px;
+}
+.week-title {
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.week-total { text-align: right; flex: none; }
+.week-total .stat-label { margin-bottom: 2px; }
+.week-total strong {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.week-chart {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  align-items: end;
+}
+.week-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.week-val {
+  height: 14px;
+  line-height: 14px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.week-bar-wrap {
+  width: 100%;
+  height: 92px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.week-bar {
+  width: 64%;
+  max-width: 26px;
+  border-radius: 8px 8px 5px 5px;
+  background: linear-gradient(180deg, var(--moss), color-mix(in srgb, var(--moss) 55%, var(--bg)));
+  opacity: 0.5;
+  transition: height 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.week-col.is-today .week-bar {
+  opacity: 1;
+  box-shadow: 0 6px 14px -8px var(--moss);
+}
+.week-col.is-today .week-val { color: var(--moss); }
+.week-col.is-today .week-day { color: var(--ink); font-weight: 800; }
+.week-col.is-zero .week-bar {
+  height: 4px !important;
+  opacity: 0.28;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+.week-day {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.week-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-weight: 600;
+}
 
 @media (min-width: 560px) {
   .app { padding-top: 36px; }

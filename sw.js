@@ -1,11 +1,11 @@
-/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.3.2 · 잔비·장작 타닥 몰입 사운드) */
-const CACHE = 'gakhalmo-v0.3.2';
+/* 각할모 · 무언의 몰입방 — 오프라인 캐시 (v0.4.0 · 인증 카드 PNG·응원·5분 휴식·주간 그래프) */
+const CACHE = 'gakhalmo-v0.4.0';
 const SHELL = [
   './',
   'index.html',
-  'styles.css?v=0.3.2',
-  'app.js?v=0.3.2',
-  'supabase-config.js?v=0.3.2',
+  'styles.css?v=0.4.0',
+  'app.js?v=0.4.0',
+  'supabase-config.js?v=0.4.0',
   'manifest.json',
   'assets/avatars/sm/real-cat.webp',
   'assets/avatars/sm/real-monkey.webp',

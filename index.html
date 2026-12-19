@@ -71,7 +71,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="assets/icons/favicon.png" sizes="64x64">
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=0.3.2">
+<link rel="stylesheet" href="styles.css?v=0.4.0">
 </head>
 <body>
 <div class="ambient" aria-hidden="true">
@@ -204,8 +204,16 @@
         <img class="me-avatar" id="me-avatar" alt="" width="48" height="48">
         <div class="desk-id">
           <strong id="me-nick">나</strong>
-          <span id="me-task">오늘 할 일</span>
+          <div class="desk-task-row" id="me-task-row">
+            <span id="me-task">오늘 할 일</span>
+            <button class="task-edit" id="btn-task-edit" type="button" aria-label="오늘 할 일 수정" title="할 일 수정">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          </div>
+          <input class="task-input" id="me-task-input" type="text" maxlength="40" enterkeyhint="done"
+                 placeholder="오늘 할 일 한 줄" aria-label="오늘 할 일 수정" autocomplete="off" hidden>
         </div>
+        <span class="cheer-get" id="cheer-get" role="status" aria-live="polite" hidden></span>
         <span class="status" id="me-status" data-state="idle">준비됨</span>
       </div>
 
@@ -224,6 +232,9 @@
         <button class="btn primary" id="btn-start" type="button">몰입 시작</button>
         <button class="btn ghost" id="btn-add" type="button" title="5분 더">+5분</button>
         <button class="btn ghost" id="btn-done" type="button">완료</button>
+      </div>
+      <div class="break-row">
+        <button class="btn ghost break-btn" id="btn-break" type="button">☕ 5분 쉬기</button>
       </div>
       <p class="desk-foot" id="desk-foot">말하지 않아도 괜찮아요. 타이머만 켜 두세요.</p>
     </section>
@@ -297,8 +308,26 @@
       </div>
     </section>
 
+    <section class="week card" id="week-card" aria-label="최근 7일 몰입 그래프">
+      <div class="week-head">
+        <div>
+          <p class="week-kicker">최근 7일</p>
+          <h3 class="week-title">주간 몰입 그래프</h3>
+        </div>
+        <div class="week-total">
+          <span class="stat-label">전체 누적</span>
+          <strong id="stat-total">0분</strong>
+        </div>
+      </div>
+      <div class="week-chart" id="week-chart" role="img" aria-label="최근 7일 일별 몰입 시간 막대 그래프"></div>
+      <div class="week-foot">
+        <span id="week-sum">7일 합계 0분</span>
+        <span id="week-avg">하루 평균 0분</span>
+      </div>
+    </section>
+
     <section class="history" id="history"></section>
-    <p class="fine center">기록은 이 기기의 브라우저에만 저장돼요. (v0.3)</p>
+    <p class="fine center">기록은 이 기기의 브라우저에만 저장돼요. (v0.4)</p>
   </main>
 </div>
 
@@ -329,6 +358,10 @@
     </div>
     <div class="sheet-actions">
       <button class="btn primary" id="btn-share" type="button">공유 문구 복사</button>
+      <div class="sheet-two">
+        <button class="btn ghost" id="btn-save-image" type="button">🖼 이미지 저장</button>
+        <button class="btn ghost" id="btn-cert-break" type="button">☕ 5분 쉬기</button>
+      </div>
       <button class="btn ghost" id="btn-cert-close" type="button">기록 보기</button>
     </div>
   </div>
@@ -338,7 +371,7 @@
 
 <!-- ?v= 는 배포할 때마다 올린다 (GitHub Pages 정적 파일 캐시 10분) -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="supabase-config.js?v=0.3.2"></script>
-<script src="app.js?v=0.3.2"></script>
+<script src="supabase-config.js?v=0.4.0"></script>
+<script src="app.js?v=0.4.0"></script>
 </body>
 </html>
